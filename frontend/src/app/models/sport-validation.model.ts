@@ -59,36 +59,36 @@ export interface SportValidationResponse {
   sports: Record<SportViewKey, SportValidationDevice[]>;
 }
 
-/** Posición de un dispositivo frente a los demás en un deporte (r de Pearson). */
+/** Posición de un dispositivo frente a los demás en un deporte (sobre la CCC media por sesión). */
 export interface SportCorrelationRank {
   /** Dispositivos con los que se compara (todos menos él). */
   n_others: number;
   worse: number | null;
   ties: number | null;
   better: number | null;
-  /** Percentil: % de los demás con r menor (empates cuentan la mitad). */
+  /** Percentil: % de los demás con CCC menor (empates cuentan la mitad). */
   perc: number | null;
-  /** % de los demás con r estrictamente mayor. */
+  /** % de los demás con CCC estrictamente mayor. */
   better_pct: number | null;
-  /** % de los demás con r estrictamente menor: el que enseña la ficha («mejor que el X % de los demás»). */
-  worse_pct?: number | null;
+  /** Puesto entre todos en %: 100 · (mayores + empatados + 1) / (demás + 1); el que enseña la ficha. */
+  top_pct?: number | null;
 }
 
 export interface SportCorrelationItem {
   device_id: string;
   name: string;
+  /** Sesiones con CCC. */
   sessions: number;
-  /** Segundos emparejados con Polar H10 (mismo n que la validación por deporte). */
-  n: number;
-  r: number;
+  /** CCC de Lin con Polar H10, media por sesión (= ``ccc_global`` de la comparativa general). */
+  ccc: number;
   rank: SportCorrelationRank;
 }
 
-/** Respuesta de GET /api/sport-validation/correlation-summary (solo r por dispositivo y deporte). */
+/** Respuesta de GET /api/sport-validation/correlation-summary (CCC media por sesión, por dispositivo y deporte). */
 export interface SportCorrelationSummary {
   version: string;
   reference: string;
-  metric: 'r';
+  metric: 'ccc';
   sport_labels: Record<SportKey, string>;
   sports: Record<SportKey, SportCorrelationItem[]>;
 }

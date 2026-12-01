@@ -10,6 +10,9 @@ Por dispositivo y deporte añade también, como la validación nocturna:
 ``series`` (curva de FC de cada sesión frente a Polar, en medias de tramos
 para que la respuesta no crezca: como mucho ``SERIES_MAX`` puntos por sesión).
 ``series`` no se repite en la vista combinada.
+
+``/sport-validation/correlation-summary`` (ficha de dispositivo) no usa esos segundos:
+da la CCC de Lin media por sesión, la misma cifra que la comparativa general.
 """
 import math
 
@@ -21,7 +24,7 @@ from .night_validation import pair_stats
 router = APIRouter(prefix="/api", tags=["sport validation"])
 
 VERSION = "sport-validation-2"
-SUMMARY_VERSION = "sport-correlation-summary-1"
+SUMMARY_VERSION = "sport-correlation-summary-2"
 SPORTS = ("running", "gym", "cycling")
 SPORT_LABELS = {"running": "Carrera", "gym": "Fuerza", "cycling": "Ciclismo"}
 # Clave extra de la respuesta: los segundos de los tres deportes juntos.
@@ -164,19 +167,18 @@ def build_sport_validation(devices, sessions):
 
 
 def rank_against_others(value, others):
-    """Posición de ``value`` frente a las r de los demás dispositivos.
+    """Posición de ``value`` frente a los valores de los demás dispositivos.
 
-    ``perc``: percentil, % de los demás con r menor (los empates cuentan la mitad,
-    como ``scipy.stats.percentileofscore`` con ``kind="rank"``).
-    ``better_pct``: % de los demás con r estrictamente mayor (sin empates,
-    ``better_pct = 100 − perc``).
-    ``worse_pct``: % de los demás con r estrictamente menor; es el que enseña la
-    ficha («mejor que el X % de los demás»)."""
+    ``top_pct``: puesto entre todos (él incluido) en %, 100 · (mayores + empatados + 1)
+    / (demás + 1); es el que enseña la ficha («está en el X % más preciso»).
+    ``better_pct``: % de los demás con valor estrictamente mayor.
+    ``perc``: percentil, % de los demás con valor menor (los empates cuentan la mitad,
+    como ``scipy.stats.percentileofscore`` con ``kind="rank"``)."""
     others = [o for o in others if _ok(o)]
     total = len(others)
     if value is None or not total:
         return {"n_others": total, "worse": None, "ties": None, "better": None, "perc": None, "better_pct": None,
-                "worse_pct": None}
+                "top_pct": None}
     worse = sum(1 for o in others if o < value)
     better = sum(1 for o in others if o > value)
     ties = total - worse - better
@@ -187,43 +189,50 @@ def rank_against_others(value, others):
         "better": better,
         "perc": round(100.0 * (worse + 0.5 * ties) / total, 1),
         "better_pct": round(100.0 * better / total, 1),
-        "worse_pct": round(100.0 * worse / total, 1),
+        "top_pct": round(100.0 * (better + ties + 1) / (total + 1), 1),
     }
 
 
-def build_sport_correlation_summary(devices, sessions):
-    """Resumen ligero: r de Pearson de cada dispositivo y deporte frente a Polar H10.
+def session_ccc(doc):
+    """CCC de Lin de una sesión (``metrics.ccc``, la misma que usa la comparativa general) o ``None``."""
+    value = (doc.get("metrics") or {}).get("ccc")
+    return float(value) if _ok(value) else None
 
-    Mismo cálculo que ``build_sport_validation`` (segundos agrupados de todas las
-    sesiones, mismas exclusiones), pero sin muestras ni curvas. Por dispositivo y
-    deporte añade su posición frente a los demás (``rank_against_others``)."""
+
+def build_sport_correlation_summary(devices, sessions):
+    """Resumen ligero por deporte: CCC de Lin de cada dispositivo frente a Polar H10.
+
+    Es la misma cifra que la comparativa general (``/api/overview/data`` →
+    ``ccc_global`` = ``balanced_by_session.ccc``): media simple de ``metrics.ccc``
+    de sus sesiones (cada sesión pesa igual), redondeada a 4 decimales. Entran
+    todos los dispositivos que salen en esa comparativa (también la FitBit Air
+    Biceps); solo se descartan los deportes desconocidos, los dispositivos que ya
+    no existen y los que no tienen ninguna sesión con CCC (la comparativa los
+    pintaría a 0). Por dispositivo y deporte añade su posición frente a los demás
+    (``rank_against_others``) sobre esa CCC."""
     names = device_names(devices)
     groups = {}
     for doc in sessions:
-        key = session_key(doc, names)
-        if key is None:
+        sport = doc.get("sport_type")
+        device_id = str(doc.get("device_id"))
+        if sport not in SPORTS or device_id not in names:
             continue
-        pairs = session_pairs(doc)
-        if not pairs:
+        ccc = session_ccc(doc)
+        if ccc is None:
             continue
-        group = groups.setdefault(key, {"sessions": 0, "pairs": []})
-        group["sessions"] += 1
-        group["pairs"].extend(pairs)
+        groups.setdefault((sport, device_id), []).append(ccc)
     out = {sport: [] for sport in SPORTS}
-    for (sport, device_id), group in groups.items():
-        stats = pair_stats(group["pairs"])
-        if not stats["n"] or stats["r"] is None:
-            continue
-        out[sport].append({"device_id": device_id, "name": names[device_id], "sessions": group["sessions"],
-                           "n": stats["n"], "r": stats["r"]})
+    for (sport, device_id), values in groups.items():
+        out[sport].append({"device_id": device_id, "name": names[device_id], "sessions": len(values),
+                           "ccc": round(sum(values) / len(values), 4)})
     for items in out.values():
         for item in items:
-            item["rank"] = rank_against_others(item["r"], [o["r"] for o in items if o is not item])
-        items.sort(key=lambda x: (-x["r"], x["name"].lower()))
+            item["rank"] = rank_against_others(item["ccc"], [o["ccc"] for o in items if o is not item])
+        items.sort(key=lambda x: (-x["ccc"], x["name"].lower()))
     return {
         "version": SUMMARY_VERSION,
         "reference": "Polar H10",
-        "metric": "r",
+        "metric": "ccc",
         "sport_labels": dict(SPORT_LABELS),
         "sports": out,
     }
@@ -235,7 +244,7 @@ async def get_sport_correlation_summary(request: Request):
     devices = [d async for d in db.devices.find({}, {"name": 1})]
     sessions = [s async for s in db.sessions.find(
         {"sport_type": {"$in": list(SPORTS)}},
-        {"device_id": 1, "sport_type": 1, "fc_data.reference": 1, "fc_data.device": 1},
+        {"device_id": 1, "sport_type": 1, "metrics.ccc": 1},
     )]
     return await run_in_threadpool(build_sport_correlation_summary, devices, sessions)
 

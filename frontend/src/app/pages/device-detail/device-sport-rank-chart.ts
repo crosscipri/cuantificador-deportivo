@@ -1,11 +1,13 @@
 /**
  * Gráfica «frente al resto de dispositivos que hemos medido, por deporte».
  *
- * Eje vertical: la misma r de Pearson con Polar H10 de la validación por deporte
- * (segundos agrupados de todas las sesiones). En cada deporte: caja y bigotes de
- * los demás dispositivos (un punto negro por dispositivo) y el dispositivo abierto
- * en rojo (punto + línea). Bajo cada deporte, una sola frase en porcentaje:
- * «Mejor que el X % de los demás», con X = 100 · (demás con r estrictamente menor) / demás.
+ * Eje vertical: la CCC de Lin con Polar H10, media por sesión (cada sesión pesa
+ * igual): la misma cifra que la comparativa general (``ccc_global``). En cada
+ * deporte: caja y bigotes de los demás dispositivos (un punto negro por
+ * dispositivo) y el dispositivo abierto en rojo (punto + línea). Bajo cada
+ * deporte, una frase de posición que sale solo de ``rankPhrase`` (un único sitio
+ * para cambiar el texto): «Está en el X % más preciso de los que hemos medido»,
+ * con X = 100 · (demás con CCC mayor o igual + 1) / (demás + 1).
  * Funciones puras para poder probarlas sin Angular.
  */
 import type { SportCorrelationItem, SportCorrelationSummary, SportKey } from '../../models/sport-validation.model';
@@ -23,7 +25,7 @@ export const RANK_CHART: RankGeometry = { width: 600, height: 270, left: 70, rig
 export const RANK_CHART_COMPACT: RankGeometry = { width: 380, height: 260, left: 72, right: 374, top: 26, bottom: 252 };
 
 export interface RankPoint {
-  deviceId: string; name: string; r: number; sessions: number; n: number;
+  deviceId: string; name: string; value: number; sessions: number;
   cx: number; cy: number; title: string;
 }
 
@@ -33,15 +35,18 @@ export interface RankBox {
   q1Y: number; medianY: number; q3Y: number; loY: number; hiY: number;
 }
 
-/** Frase de posición: completa (viñetas), en dos líneas (bajo la columna) y en tres cortas (móvil). */
+/** Recuento de la posición frente a los demás (sobre la CCC). */
+export interface RankCounts { better: number; ties: number; worse: number; nOthers: number; }
+
+/** Frase de posición: completa (viñeta, tras «es 0,934; »), en dos líneas (bajo la columna) y en líneas cortas (móvil). */
 export interface RankPhrase { text: string; line1: string; line2: string; short: string[]; }
 
 export interface RankFeatured {
-  r: number; sessions: number; n: number; y: number;
-  /** Demás con r estrictamente menor / mayor y total de demás. */
-  worse: number; better: number; nOthers: number;
-  /** % de los demás con r estrictamente menor (null si no hay demás). */
-  betterThanPct: number | null;
+  value: number; sessions: number; y: number;
+  /** Demás con CCC estrictamente mayor / igual / menor y total de demás. */
+  better: number; ties: number; worse: number; nOthers: number;
+  /** Puesto entre todos en %: 100 · (mejores + empatados + 1) / (demás + 1) (null si no hay demás). */
+  topPct: number | null;
   phrase: RankPhrase;
   /** Valor rojo junto a la línea: x del extremo derecho e y (encima de la línea; debajo si no cabe). */
   valueX: number; valueY: number;
@@ -92,18 +97,14 @@ export function jitter(id: string): number {
   return ((h >>> 0) % 2001) / 1000 - 1;
 }
 
-/** Límite inferior del eje: 0, o el décimo por debajo si alguna r es negativa. */
+/** Límite inferior del eje: 0, o el décimo por debajo si algún valor es negativo. */
 export function axisMin(values: number[]): number {
   const min = Math.min(0, ...values.filter(v => Number.isFinite(v)));
   return Math.floor(min * 10) / 10;
 }
 
-/** r con coma decimal: 2 decimales, o 3 si con 2 saldría «1,00» sin serlo. */
-export function formatR(r: number): string {
-  const two = r.toFixed(2);
-  const text = two === '1.00' && r < 1 ? r.toFixed(3) : two;
-  return text.replace('.', ',');
-}
+/** CCC con coma decimal y siempre 3 decimales: «0,934». */
+export function formatCcc(v: number): string { return v.toFixed(3).replace('.', ','); }
 
 /** «25 %», «87,5 %» (sin redondear el medio punto). */
 export function formatPct(v: number): string {
@@ -115,13 +116,21 @@ export function formatPct(v: number): string {
 /** Etiqueta de eje con coma decimal. */
 export function formatTick(v: number): string { return v.toFixed(2).replace('.', ','); }
 
-/** Una sola frase, en la dirección de la flecha «mejor». */
-export function rankPhrase(worse: number, nOthers: number): RankPhrase {
-  if (nOthers <= 0) return { text: 'todavía no hemos medido otros dispositivos en este deporte', line1: 'Aún sin otros', line2: 'con los que comparar', short: ['Aún sin otros', 'con los que', 'comparar'] };
-  if (worse >= nOthers) return { text: 'mejor que todos los demás', line1: 'Mejor que todos', line2: 'los demás', short: ['Mejor que', 'todos', 'los demás'] };
-  if (worse <= 0) return { text: 'por detrás de todos los demás', line1: 'Por detrás de', line2: 'todos los demás', short: ['Por detrás de', 'todos', 'los demás'] };
-  const pct = formatPct(100 * worse / nOthers);
-  return { text: `mejor que el ${pct} de los demás`, line1: `Mejor que el ${pct}`, line2: 'de los demás', short: ['Mejor que el', pct, 'de los demás'] };
+/** Puesto entre todos (él incluido) en %: 100 · (mejores + empatados + 1) / (demás + 1). Null si no hay demás. */
+export function topPct(c: RankCounts): number | null {
+  return c.nOthers > 0 ? 100 * (c.better + c.ties + 1) / (c.nOthers + 1) : null;
+}
+
+/**
+ * Única fuente del texto de posición (frase roja, viñeta y líneas del móvil).
+ * Para cambiar la redacción basta con tocar esta función: recibe los recuentos.
+ * «Está en el X % más preciso de los que hemos medido», también en el primer y el último puesto.
+ */
+export function rankPhrase(c: RankCounts): RankPhrase {
+  const top = topPct(c);
+  if (top === null) return { text: 'todavía no hemos medido otros dispositivos en este deporte', line1: 'Aún sin otros', line2: 'con los que comparar', short: ['Aún sin otros', 'con los que', 'comparar'] };
+  const pct = formatPct(top);
+  return { text: `está en el ${pct} más preciso de los que hemos medido`, line1: `Está en el ${pct} más preciso`, line2: 'de los que hemos medido', short: ['Está en el', pct, 'más preciso', 'de los que', 'hemos medido'] };
 }
 
 export function buildRankChart(
@@ -130,7 +139,7 @@ export function buildRankChart(
 ): RankChart | null {
   if (!summary?.sports) return null;
   const { left, right, top, bottom } = geom;
-  const all = sports.flatMap(s => (summary.sports[s] ?? []).map(d => d.r));
+  const all = sports.flatMap(s => (summary.sports[s] ?? []).map(d => d.ccc));
   const yMin = axisMin(all);
   const y = (r: number) => bottom - (Math.min(Math.max(r, yMin), 1) - yMin) / (1 - yMin) * (bottom - top);
   const step = (1 - yMin) / 0.1 > 10 ? 0.2 : 0.1;
@@ -148,11 +157,11 @@ export function buildRankChart(
     if (own && !name) name = own.name;
     const label = summary.sport_labels?.[sport] ?? RANK_SPORT_LABELS[sport];
     const others = items.filter(d => d.device_id !== deviceId).map((d): RankPoint => ({
-      deviceId: d.device_id, name: d.name, r: d.r, sessions: d.sessions, n: d.n,
-      cx: cx + jitter(d.device_id) * width * 0.2, cy: y(d.r),
-      title: `${d.name} · ${label} · parecido ${formatR(d.r)}`,
+      deviceId: d.device_id, name: d.name, value: d.ccc, sessions: d.sessions,
+      cx: cx + jitter(d.device_id) * width * 0.2, cy: y(d.ccc),
+      title: `${d.name} · ${label} · CCC ${formatCcc(d.ccc)}`,
     }));
-    const stats = others.length >= MIN_BOX ? boxStats(others.map(o => o.r)) : null;
+    const stats = others.length >= MIN_BOX ? boxStats(others.map(o => o.value)) : null;
     const half = width * 0.16;
     const box: RankBox | null = stats ? {
       x1: cx - half, x2: cx + half, ...stats,
@@ -160,14 +169,15 @@ export function buildRankChart(
     } : null;
     let featured: RankFeatured | null = null;
     if (own) {
-      const fy = y(own.r);
-      const worse = others.filter(o => o.r < own.r).length;
-      const better = others.filter(o => o.r > own.r).length;
+      const fy = y(own.ccc);
+      const worse = others.filter(o => o.value < own.ccc).length;
+      const better = others.filter(o => o.value > own.ccc).length;
       const nOthers = others.length;
+      const ties = nOthers - worse - better;
       featured = {
-        r: own.r, sessions: own.sessions, n: own.n, y: fy, worse, better, nOthers,
-        betterThanPct: nOthers ? 100 * worse / nOthers : null,
-        phrase: rankPhrase(worse, nOthers),
+        value: own.ccc, sessions: own.sessions, y: fy, better, ties, worse, nOthers,
+        topPct: topPct({ better, ties, worse, nOthers }),
+        phrase: rankPhrase({ better, ties, worse, nOthers }),
         valueX: x1 - 8, valueY: fy - 14 > top ? fy - 5 : fy + 13,
       };
     }
@@ -179,10 +189,9 @@ export function buildRankChart(
   };
 }
 
-/** Viñeta: «su parecido con la Polar H10 es 0,96, mejor que el 25 % de los demás que hemos medido.» */
+/** Viñeta: «su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,934; está en el 80 % más preciso de los que hemos medido.» */
 export function rankSentence(col: RankColumn, reference = 'Polar H10'): string {
   const f = col.featured;
   if (!f) return `todavía no lo hemos medido en ${col.label.toLowerCase()}.`;
-  if (f.nOthers === 0) return `su parecido con la ${reference} es ${formatR(f.r)}; ${f.phrase.text}.`;
-  return `su parecido con la ${reference} es ${formatR(f.r)}, ${f.phrase.text} que hemos medido.`;
+  return `su concordancia con la ${reference} (CCC de Lin, media por sesión) es ${formatCcc(f.value)}; ${f.phrase.text}.`;
 }

@@ -728,7 +728,7 @@
   .rank-foot { column-gap: 4px; }
   .rank-foot-col { padding: 0; }
   .rank-foot-sport { font-size: 13.5px; }
-  .rank-foot-phrase { font-size: 11px; letter-spacing: -0.01em; span { white-space: nowrap; } }
+  .rank-foot-phrase { font-size: 10.5px; letter-spacing: -0.015em; line-height: 1.3; span { white-space: nowrap; } }
   .section-inner:has(.rank-title) { flex-shrink: 1; min-width: 0; }
   .rank-title { white-space: normal; }
   .rank-foot-nodata { font-size: 12px; }

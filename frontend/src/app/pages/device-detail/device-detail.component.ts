@@ -21,7 +21,7 @@ import { ChartViewerComponent } from '../../shared/chart-viewer/chart-viewer.com
 import { MetricsTableComponent } from '../../shared/metrics-table/metrics-table.component';
 import { downloadCanvasPng, withHighResolutionChartExport } from '../../shared/chart-export';
 import { SportCorrelationSummary } from '../../models/sport-validation.model';
-import { RANK_CHART, RANK_CHART_COMPACT, RankChart, RankColumn, RankPoint, buildRankChart, formatR } from './device-sport-rank-chart';
+import { RANK_CHART, RANK_CHART_COMPACT, RankChart, RankColumn, RankPoint, buildRankChart, formatCcc } from './device-sport-rank-chart';
 
 interface GpsScoreRow {
   name: string; color: string;
@@ -152,7 +152,7 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
   rankTip: { text: string; x: number; y: number } | null = null;
   private rankTipTimer?: ReturnType<typeof setTimeout>;
   rankCompact = false;
-  readonly formatR = formatR;
+  readonly formatCcc = formatCcc;
 
   gpsTrackData: GpsStoredScores<GpsTrackModeScore> | null = null;
   gpsUrbanData: GpsStoredScores<GpsUrbanModeScore> | null = null;
