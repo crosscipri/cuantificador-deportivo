@@ -48,6 +48,15 @@ class RankTests(unittest.TestCase):
         self.assertEqual((rank["worse"], rank["ties"], rank["better"], rank["n_others"]), (3, 0, 8, 11))
         self.assertEqual(rank["perc"], 27.3)
         self.assertEqual(rank["better_pct"], 72.7)
+        self.assertEqual(rank["worse_pct"], 27.3)
+
+    def test_worse_pct_matches_counts_with_eight_others(self):
+        others = [0.99, 0.995, 0.98, 0.97, 0.96, 0.95, 0.5, 0.4]
+        rank = rank_against_others(0.975, others)
+        self.assertEqual((rank["worse"], rank["n_others"]), (5, 8))
+        self.assertEqual(rank["worse_pct"], 62.5)
+        self.assertEqual(rank_against_others(0.999, others)["worse_pct"], 100.0)
+        self.assertEqual(rank_against_others(0.1, others)["worse_pct"], 0.0)
 
     def test_ties_count_half_and_empty_is_none(self):
         rank = rank_against_others(0.9, [0.8, 0.9, 0.95, 0.9])
@@ -56,6 +65,7 @@ class RankTests(unittest.TestCase):
         self.assertEqual(rank["better_pct"], 25.0)
         self.assertIsNone(rank_against_others(0.9, [])["perc"])
         self.assertIsNone(rank_against_others(None, [0.8])["better_pct"])
+        self.assertIsNone(rank_against_others(None, [0.8])["worse_pct"])
         self.assertEqual(rank_against_others(0.9, [None, float("nan")])["n_others"], 0)
 
 

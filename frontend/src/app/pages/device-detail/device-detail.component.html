@@ -456,83 +456,102 @@
     <div class="section-header" style="margin-top:28px">
       <div class="section-inner">
         <span class="section-num">§</span>
-        <h2>Frente al resto de dispositivos, por deporte</h2>
-        <span class="section-sub">r de Pearson con {{ rc.reference }} · mismos datos que la Validación por deporte</span>
+        <h2 class="rank-title">Frente al resto de dispositivos que hemos medido, por deporte</h2>
       </div>
       <div class="divider"></div>
     </div>
+    <p class="rank-sub">Comparamos las pulsaciones de {{ rc.deviceName }} segundo a segundo con las de la banda de pecho
+      {{ rc.reference }}, nuestra referencia. Cuanto más arriba en la gráfica, más se parece a la banda y más preciso es.</p>
     <div class="corr-chart-wrap rank-chart-wrap">
-      <svg [attr.viewBox]="'0 0 ' + rc.geom.width + ' ' + rc.geom.height" class="corr-chart-svg rank-chart-svg" [class.compact]="rankCompact"
-           role="img" [attr.aria-label]="'Correlación de ' + rc.deviceName + ' con ' + rc.reference + ' por deporte frente al resto de dispositivos'">
-        <!-- Rejilla Y -->
-        <g *ngFor="let t of rc.yTicks">
-          <line [attr.x1]="rc.geom.left" [attr.y1]="t.y" [attr.x2]="rc.geom.right" [attr.y2]="t.y"
-                stroke="var(--line)" stroke-width="0.5"/>
-          <text [attr.x]="rc.geom.left - 6" [attr.y]="t.y + 3.5" text-anchor="end" font-size="10"
-                fill="var(--ink-3)">{{ t.value | number:'1.2-2' }}</text>
-        </g>
-        <rect [attr.x]="rc.geom.left" [attr.y]="rc.geom.top" [attr.width]="rc.geom.right - rc.geom.left"
-              [attr.height]="rc.geom.bottom - rc.geom.top" fill="none" stroke="var(--line)" stroke-width="0.7"/>
-        <!-- Eje Y y flecha verde: más alto es mejor -->
-        <text x="12" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="10" fill="var(--ink-3)"
-              [attr.transform]="'rotate(-90,12,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">Correlación con {{ rc.reference }} (r)</text>
-        <g class="rank-better-arrow">
-          <line x1="30" [attr.y1]="rc.geom.bottom - 8" x2="30" [attr.y2]="rc.geom.top + 10"
-                stroke="#16a34a" stroke-width="2.5"/>
-          <polygon [attr.points]="'23,' + (rc.geom.top + 14) + ' 37,' + (rc.geom.top + 14) + ' 30,' + (rc.geom.top + 1)" fill="#16a34a"/>
-          <text x="30" [attr.y]="rc.geom.top - 8" text-anchor="middle" font-size="9.5" font-weight="600" fill="#16a34a">mejor</text>
-        </g>
-        <ng-container *ngFor="let col of rc.columns; let last = last">
-          <line *ngIf="!last" [attr.x1]="col.x1" [attr.y1]="rc.geom.top" [attr.x2]="col.x1" [attr.y2]="rc.geom.bottom"
-                stroke="var(--line)" stroke-width="0.5" stroke-dasharray="3,3"/>
-          <!-- Caja y bigotes del resto -->
-          <g *ngIf="col.box as b" class="rank-box">
-            <line [attr.x1]="col.cx" [attr.y1]="b.hiY" [attr.x2]="col.cx" [attr.y2]="b.q3Y" stroke="#64748b" stroke-width="1.2"/>
-            <line [attr.x1]="col.cx" [attr.y1]="b.q1Y" [attr.x2]="col.cx" [attr.y2]="b.loY" stroke="#64748b" stroke-width="1.2"/>
-            <line [attr.x1]="col.cx - 12" [attr.y1]="b.hiY" [attr.x2]="col.cx + 12" [attr.y2]="b.hiY" stroke="#64748b" stroke-width="1.2"/>
-            <line [attr.x1]="col.cx - 12" [attr.y1]="b.loY" [attr.x2]="col.cx + 12" [attr.y2]="b.loY" stroke="#64748b" stroke-width="1.2"/>
-            <rect [attr.x]="b.x1" [attr.y]="b.q3Y" [attr.width]="b.x2 - b.x1" [attr.height]="b.q1Y - b.q3Y"
-                  fill="#cbd5e1" fill-opacity="0.55" stroke="#64748b" stroke-width="1.2"/>
-            <line [attr.x1]="b.x1" [attr.y1]="b.medianY" [attr.x2]="b.x2" [attr.y2]="b.medianY" stroke="#2563eb" stroke-width="2.2"/>
+      <div class="rank-plot">
+        <svg [attr.viewBox]="'0 0 ' + rc.geom.width + ' ' + rc.geom.height" class="rank-chart-svg" [class.compact]="rankCompact"
+             role="img" [attr.aria-label]="'Parecido de ' + rc.deviceName + ' con ' + rc.reference + ' por deporte frente al resto de dispositivos que hemos medido'">
+          <!-- Rejilla Y -->
+          <g *ngFor="let t of rc.yTicks">
+            <line [attr.x1]="rc.geom.left" [attr.y1]="t.y" [attr.x2]="rc.geom.right" [attr.y2]="t.y"
+                  stroke="var(--line)" stroke-width="0.5"/>
+            <text [attr.x]="rc.geom.left - 6" [attr.y]="t.y + 3.5" text-anchor="end" font-size="10"
+                  fill="var(--ink-3)">{{ t.label }}</text>
           </g>
-          <!-- Un punto negro por cada otro dispositivo -->
-          <circle *ngFor="let pt of col.others; trackBy: trackRankPoint" class="rank-dot"
-                  [attr.cx]="pt.cx" [attr.cy]="pt.cy" r="4" fill="#111827" fill-opacity="0.85"
-                  (mouseenter)="rankHoverOn(col, pt)" (mouseleave)="rankHoverOff()">
-            <title>{{ pt.title }}</title>
-          </circle>
-          <!-- Dispositivo abierto: línea y punto rojos -->
-          <g *ngIf="col.featured as f" class="rank-featured">
-            <line [attr.x1]="col.x0 + 6" [attr.y1]="f.y" [attr.x2]="col.x1 - 6" [attr.y2]="f.y" stroke="#dc2626" stroke-width="2"/>
-            <circle [attr.cx]="col.cx" [attr.cy]="f.y" r="5.5" fill="#dc2626" stroke="#fff" stroke-width="1.2">
-              <title>{{ rc.deviceName }} · r {{ formatR(f.r) }} · {{ f.sessions }} ses.</title>
-            </circle>
+          <rect [attr.x]="rc.geom.left" [attr.y]="rc.geom.top" [attr.width]="rc.geom.right - rc.geom.left"
+                [attr.height]="rc.geom.bottom - rc.geom.top" fill="none" stroke="var(--line)" stroke-width="0.7"/>
+          <!-- Eje Y en palabras y flecha verde: más alto es mejor -->
+          <ng-container *ngIf="!rankCompact; else compactAxis">
+            <text x="10" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="10" fill="var(--ink-3)"
+                  [attr.transform]="'rotate(-90,10,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">Correlación con {{ rc.reference }} (r)</text>
+            <text x="21" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="9" fill="var(--ink-4)"
+                  [attr.transform]="'rotate(-90,21,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">1 = igual que la banda · 0 = no se parece</text>
+          </ng-container>
+          <ng-template #compactAxis>
+            <text x="10" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="9.5" fill="var(--ink-3)"
+                  [attr.transform]="'rotate(-90,10,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">Parecido con la {{ rc.reference }} (r)</text>
+          </ng-template>
+          <g class="rank-better-arrow" [attr.transform]="'translate(' + (rankCompact ? 30 : 34) + ',0)'">
+            <line x1="0" [attr.y1]="rc.geom.bottom - 8" x2="0" [attr.y2]="rc.geom.top + 10" stroke="#16a34a" stroke-width="2.5"/>
+            <polygon [attr.points]="'-7,' + (rc.geom.top + 14) + ' 7,' + (rc.geom.top + 14) + ' 0,' + (rc.geom.top + 1)" fill="#16a34a"/>
+            <text x="0" [attr.y]="rc.geom.top - 8" text-anchor="middle" font-size="10" font-weight="700" fill="#16a34a">mejor</text>
           </g>
-          <!-- Pie de columna -->
-          <text [attr.x]="col.cx" [attr.y]="rc.geom.bottom + 20" text-anchor="middle" font-size="12" font-weight="500"
-                fill="var(--ink)" class="rank-col-label">{{ col.label }}</text>
-          <text *ngIf="col.featured as f" [attr.x]="col.cx" [attr.y]="rc.geom.bottom + 36" text-anchor="middle"
-                font-size="10.5" font-weight="600" fill="#dc2626" class="rank-caption">{{ featuredCaption(f) }}</text>
-          <text *ngIf="!col.featured" [attr.x]="col.cx" [attr.y]="rc.geom.bottom + 36" text-anchor="middle"
-                font-size="10" fill="var(--ink-3)" class="rank-caption">sin dato</text>
-          <text [attr.x]="col.cx" [attr.y]="rc.geom.bottom + 51" text-anchor="middle" font-size="9.5" fill="var(--ink-4)" class="rank-n">
-            n = {{ col.others.length }}<ng-container *ngIf="!rankCompact"> {{ col.others.length === 1 ? 'dispositivo más' : 'dispositivos más' }}</ng-container></text>
-        </ng-container>
-      </svg>
-      <div class="rank-hover" [class.on]="!!rankHover">
-        <ng-container *ngIf="rankHover as h; else hoverHint">
-          <strong>{{ h.name }}</strong> · {{ h.sport }} · r {{ formatR(h.r) }} · {{ h.sessions }} ses.
-        </ng-container>
-        <ng-template #hoverHint>Pasa el ratón por un punto negro para ver qué dispositivo es.</ng-template>
+          <ng-container *ngFor="let col of rc.columns; let last = last">
+            <line *ngIf="!last" [attr.x1]="col.x1" [attr.y1]="rc.geom.top" [attr.x2]="col.x1" [attr.y2]="rc.geom.bottom"
+                  stroke="var(--line)" stroke-width="0.5" stroke-dasharray="3,3"/>
+            <!-- Caja y bigotes del resto -->
+            <g *ngIf="col.box as b" class="rank-box">
+              <line [attr.x1]="col.cx" [attr.y1]="b.hiY" [attr.x2]="col.cx" [attr.y2]="b.q3Y" stroke="#64748b" stroke-width="1.2"/>
+              <line [attr.x1]="col.cx" [attr.y1]="b.q1Y" [attr.x2]="col.cx" [attr.y2]="b.loY" stroke="#64748b" stroke-width="1.2"/>
+              <line [attr.x1]="col.cx - 12" [attr.y1]="b.hiY" [attr.x2]="col.cx + 12" [attr.y2]="b.hiY" stroke="#64748b" stroke-width="1.2"/>
+              <line [attr.x1]="col.cx - 12" [attr.y1]="b.loY" [attr.x2]="col.cx + 12" [attr.y2]="b.loY" stroke="#64748b" stroke-width="1.2"/>
+              <rect [attr.x]="b.x1" [attr.y]="b.q3Y" [attr.width]="b.x2 - b.x1" [attr.height]="b.q1Y - b.q3Y"
+                    fill="#cbd5e1" fill-opacity="0.55" stroke="#64748b" stroke-width="1.2"/>
+              <line [attr.x1]="b.x1" [attr.y1]="b.medianY" [attr.x2]="b.x2" [attr.y2]="b.medianY" stroke="#2563eb" stroke-width="2.2"/>
+            </g>
+            <!-- Un punto negro por cada otro dispositivo -->
+            <circle *ngFor="let pt of col.others; trackBy: trackRankPoint" class="rank-dot"
+                    [attr.cx]="pt.cx" [attr.cy]="pt.cy" r="4" fill="#111827" fill-opacity="0.85"
+                    (pointerenter)="rankPointEnter($event, pt)" (pointerdown)="rankPointDown($event, pt)"
+                    (pointerleave)="rankPointLeave($event)"></circle>
+            <!-- Dispositivo abierto: línea y punto rojos, con su valor al final de la línea -->
+            <g *ngIf="col.featured as f" class="rank-featured">
+              <line [attr.x1]="col.x0 + 6" [attr.y1]="f.y" [attr.x2]="col.x1 - 6" [attr.y2]="f.y" stroke="#dc2626" stroke-width="2"/>
+              <circle [attr.cx]="col.cx" [attr.cy]="f.y" r="5.5" fill="#dc2626" stroke="#fff" stroke-width="1.2"/>
+              <text [attr.x]="f.valueX" [attr.y]="f.valueY" text-anchor="end" font-size="10.5" font-weight="700"
+                    fill="#dc2626" class="rank-value">{{ formatR(f.r) }}</text>
+            </g>
+          </ng-container>
+        </svg>
+        <!-- Burbuja del punto bajo el puntero: fuera del flujo, nunca como título -->
+        <div class="rank-tip" *ngIf="rankTip as tip" [style.left.px]="tip.x" [style.top.px]="tip.y" role="tooltip">{{ tip.text }}</div>
+        <!-- Textos de cada deporte: cada columna tiene su propio hueco y ajusta su texto -->
+        <div class="rank-foot"
+             [style.margin-left.%]="rc.geom.left / rc.geom.width * 100"
+             [style.margin-right.%]="(rc.geom.width - rc.geom.right) / rc.geom.width * 100">
+          <div class="rank-foot-col" *ngFor="let col of rc.columns">
+            <div class="rank-foot-sport">{{ col.label }}</div>
+            <ng-container *ngIf="col.featured as f; else noData">
+              <div class="rank-foot-phrase" *ngIf="!rankCompact"><span>{{ f.phrase.line1 }}</span> <span>{{ f.phrase.line2 }}</span></div>
+              <div class="rank-foot-phrase compact" *ngIf="rankCompact"><span *ngFor="let line of f.phrase.short">{{ line }}</span></div>
+              <div class="rank-foot-value" *ngIf="!rankCompact">parecido {{ formatR(f.r) }}</div>
+            </ng-container>
+            <ng-template #noData>
+              <div class="rank-foot-nodata">Todavía sin datos</div>
+              <div class="rank-foot-value">{{ col.others.length }} {{ col.others.length === 1 ? 'dispositivo medido' : 'dispositivos medidos' }}</div>
+            </ng-template>
+          </div>
+        </div>
       </div>
+      <div class="rank-hint">{{ rankCompact ? 'Toca un punto negro para ver qué dispositivo es.' : 'Pasa el ratón por un punto negro para ver qué dispositivo es.' }}</div>
       <ul class="rank-sentences">
-        <li *ngFor="let col of rc.columns">{{ rankSentence(col) }}</li>
+        <li *ngFor="let col of rc.columns">
+          <b>{{ col.label }}:</b>{{ ' ' }}          <ng-container *ngIf="col.featured as f; else noDataLi">
+            su parecido con la {{ rc.reference }} es <b>{{ formatR(f.r) }}</b><ng-container *ngIf="f.nOthers > 0; else soloLi">, {{ f.phrase.text }} que hemos medido.</ng-container>
+            <ng-template #soloLi>; {{ f.phrase.text }}.</ng-template>
+          </ng-container>
+          <ng-template #noDataLi>todavía no lo hemos medido en {{ col.label.toLowerCase() }}.</ng-template>
+        </li>
       </ul>
       <div class="rank-legend">
-        <span><i class="lg-dot red"></i>{{ rc.deviceName }}</span>
-        <span><i class="lg-dot black"></i>Otros dispositivos analizados</span>
-        <span><i class="lg-box"></i>Caja: cuartiles del resto · línea azul: mediana</span>
-        <span>Perc: % de los demás con una r más baja</span>
+        <span *ngIf="rc.hasFeatured"><i class="lg-dot red"></i>{{ rc.deviceName }} (este dispositivo)</span>
+        <span><i class="lg-dot black"></i>Cada uno de los otros dispositivos que hemos medido</span>
+        <span><i class="lg-box"></i>Caja: donde cae la mitad de los demás · línea azul: el del medio</span>
       </div>
     </div>
   </ng-container>

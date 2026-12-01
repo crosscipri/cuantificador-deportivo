@@ -68,8 +68,10 @@ export interface SportCorrelationRank {
   better: number | null;
   /** Percentil: % de los demás con r menor (empates cuentan la mitad). */
   perc: number | null;
-  /** % de los demás con r estrictamente mayor («obtienen mejores resultados»). */
+  /** % de los demás con r estrictamente mayor. */
   better_pct: number | null;
+  /** % de los demás con r estrictamente menor: el que enseña la ficha («mejor que el X % de los demás»). */
+  worse_pct?: number | null;
 }
 
 export interface SportCorrelationItem {

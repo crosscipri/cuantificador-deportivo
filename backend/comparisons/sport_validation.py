@@ -169,11 +169,14 @@ def rank_against_others(value, others):
     ``perc``: percentil, % de los demás con r menor (los empates cuentan la mitad,
     como ``scipy.stats.percentileofscore`` con ``kind="rank"``).
     ``better_pct``: % de los demás con r estrictamente mayor (sin empates,
-    ``better_pct = 100 − perc``)."""
+    ``better_pct = 100 − perc``).
+    ``worse_pct``: % de los demás con r estrictamente menor; es el que enseña la
+    ficha («mejor que el X % de los demás»)."""
     others = [o for o in others if _ok(o)]
     total = len(others)
     if value is None or not total:
-        return {"n_others": total, "worse": None, "ties": None, "better": None, "perc": None, "better_pct": None}
+        return {"n_others": total, "worse": None, "ties": None, "better": None, "perc": None, "better_pct": None,
+                "worse_pct": None}
     worse = sum(1 for o in others if o < value)
     better = sum(1 for o in others if o > value)
     ties = total - worse - better
@@ -184,6 +187,7 @@ def rank_against_others(value, others):
         "better": better,
         "perc": round(100.0 * (worse + 0.5 * ties) / total, 1),
         "better_pct": round(100.0 * better / total, 1),
+        "worse_pct": round(100.0 * worse / total, 1),
     }
 
 

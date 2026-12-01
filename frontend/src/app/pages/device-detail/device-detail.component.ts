@@ -21,7 +21,7 @@ import { ChartViewerComponent } from '../../shared/chart-viewer/chart-viewer.com
 import { MetricsTableComponent } from '../../shared/metrics-table/metrics-table.component';
 import { downloadCanvasPng, withHighResolutionChartExport } from '../../shared/chart-export';
 import { SportCorrelationSummary } from '../../models/sport-validation.model';
-import { RANK_CHART, RANK_CHART_COMPACT, RankChart, RankColumn, RankPoint, buildRankChart, featuredCaption, formatR, rankSentence } from './device-sport-rank-chart';
+import { RANK_CHART, RANK_CHART_COMPACT, RankChart, RankColumn, RankPoint, buildRankChart, formatR } from './device-sport-rank-chart';
 
 interface GpsScoreRow {
   name: string; color: string;
@@ -148,11 +148,11 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
   rankChart: RankChart | null = null;
   rankLoading = false;
   rankError = false;
-  rankHover: (RankPoint & { sport: string }) | null = null;
+  /** Burbuja del punto negro bajo el puntero (posición en px dentro de .rank-plot). */
+  rankTip: { text: string; x: number; y: number } | null = null;
+  private rankTipTimer?: ReturnType<typeof setTimeout>;
   rankCompact = false;
   readonly formatR = formatR;
-  readonly featuredCaption = featuredCaption;
-  readonly rankSentence = rankSentence;
 
   gpsTrackData: GpsStoredScores<GpsTrackModeScore> | null = null;
   gpsUrbanData: GpsStoredScores<GpsUrbanModeScore> | null = null;
@@ -210,7 +210,7 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void { this.sportSub?.unsubscribe(); }
+  ngOnDestroy(): void { this.sportSub?.unsubscribe(); clearTimeout(this.rankTipTimer); }
 
   loadDevice(): void {
     this.loading = true;
@@ -667,23 +667,62 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
   }
 
   buildSportRank(): void {
-    this.rankCompact = typeof window !== 'undefined' && window.innerWidth < 640;
+    this.rankCompact = this.isRankCompact();
     const geom = this.rankCompact ? RANK_CHART_COMPACT : RANK_CHART;
     this.rankChart = buildRankChart(this.rankSummary, this.deviceId, this.device?.name ?? '', geom);
   }
 
   @HostListener('window:resize')
   onRankResize(): void {
-    const compact = window.innerWidth < 640;
-    if (compact !== this.rankCompact) this.buildSportRank();
+    if (this.isRankCompact() !== this.rankCompact) this.buildSportRank();
+  }
+
+  /** Móvil según media query (no innerWidth: en móvil crece si algo de la página se desborda). */
+  private isRankCompact(): boolean {
+    return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(max-width: 639px)').matches;
   }
 
   get hasRankData(): boolean {
     return !!this.rankChart?.columns.some(c => c.others.length || c.featured);
   }
 
-  rankHoverOn(col: RankColumn, pt: RankPoint): void { this.rankHover = { ...pt, sport: col.label }; }
-  rankHoverOff(): void { this.rankHover = null; }
+  /** Ratón: aparece al entrar y se va al salir. Táctil: aparece al tocar y se va sola a los 2,5 s. */
+  rankPointEnter(ev: PointerEvent, pt: RankPoint): void {
+    this.showRankTip(ev, pt, ev.pointerType !== 'mouse');
+  }
+
+  rankPointDown(ev: PointerEvent, pt: RankPoint): void {
+    ev.stopPropagation();
+    if (ev.pointerType !== 'mouse') this.showRankTip(ev, pt, true);
+  }
+
+  rankPointLeave(ev: PointerEvent): void {
+    if (ev.pointerType === 'mouse') this.hideRankTip();
+  }
+
+  private showRankTip(ev: PointerEvent, pt: RankPoint, autoHide: boolean): void {
+    const target = ev.target as Element | null;
+    const plot = target?.closest('.rank-plot');
+    if (!target || !plot) return;
+    const dot = target.getBoundingClientRect();
+    const box = plot.getBoundingClientRect();
+    this.rankTip = { text: pt.title, x: dot.left + dot.width / 2 - box.left, y: dot.top - box.top };
+    clearTimeout(this.rankTipTimer);
+    if (autoHide) this.rankTipTimer = setTimeout(() => this.hideRankTip(), 2500);
+  }
+
+  hideRankTip(): void {
+    clearTimeout(this.rankTipTimer);
+    if (this.rankTip) { this.rankTip = null; this.cdRef.markForCheck(); }
+  }
+
+  @HostListener('window:scroll')
+  onRankScroll(): void { this.hideRankTip(); }
+
+  /** Tocar fuera de un punto cierra la burbuja (los puntos paran la propagación). */
+  @HostListener('document:pointerdown')
+  onRankOutside(): void { this.hideRankTip(); }
+
   trackRankPoint(_: number, pt: RankPoint): string { return pt.deviceId; }
 
   // ── Correlation chart ─────────────────────────────────────────────────────
