@@ -43,10 +43,17 @@ export interface RankCounts { better: number; ties: number; worse: number; nOthe
 /** Frase de posición: completa (viñeta, tras «es 0,934; »), en dos líneas (bajo la columna) y en líneas cortas (móvil). */
 export interface RankPhrase { text: string; line1: string; line2: string; short: string[]; }
 
+/** Una línea bajo la columna: completa (escritorio), para la viñeta y en líneas cortas (móvil). */
+export interface RankLine { line: string; text: string; short: string[]; }
+
 export interface RankFeatured {
   value: number; sessions: number; y: number;
-  /** Valor rojo («0,934», «85,0») y línea gris bajo la columna («CCC 0,934», «HRV 85,0»). */
+  /** Valor rojo («0,934», «85,0») y prefijo + valor («CCC 0,934», «HRV 85,0»). */
   valueText: string; greyText: string;
+  /** Mejor valor de la columna (él incluido) y distancia hasta él (0 si es el más preciso). */
+  maxValue: number; gap: number;
+  /** «7 de 9 lo miden mejor» (rojo) y «CCC 0,934 · a 0,061 del más preciso» (gris). Null si no hay demás. */
+  countLine: RankLine | null; gapLine: RankLine | null;
   /** Demás con CCC estrictamente mayor / igual / menor y total de demás. */
   better: number; ties: number; worse: number; nOthers: number;
   /** Puesto entre todos en %: 100 · (mejores + empatados + 1) / (demás + 1) (null si no hay demás). */
@@ -172,6 +179,25 @@ export function rankPhrase(c: RankCounts, noOthersText = 'todavía no hemos medi
   return { text: `está en el ${pct} más preciso de los que hemos medido`, line1: `Está en el ${pct} más preciso`, line2: 'de los que hemos medido', short: ['Está en el', pct, 'más preciso', 'de los que', 'hemos medido'] };
 }
 
+/** Cuántos de los demás tienen un valor estrictamente mejor: «7 de 9 lo miden mejor». Null si no hay demás. */
+export function countLine(better: number, nOthers: number): RankLine | null {
+  if (nOthers <= 0) return null;
+  if (better <= 0) return { line: `Ninguno de los ${nOthers} lo mide mejor`, text: `ninguno de los ${nOthers} lo mide mejor`, short: ['Ninguno', `de los ${nOthers}`, 'lo mide mejor'] };
+  const verb = better === 1 ? 'lo mide mejor' : 'lo miden mejor';
+  return { line: `${better} de ${nOthers} ${verb}`, text: `${better} de ${nOthers} ${verb}`, short: [`${better} de ${nOthers}`, verb] };
+}
+
+/** Distancia al más preciso de la columna: «CCC 0,934 · a 0,061 del más preciso» o «… · es el más preciso». */
+export function gapLine(prefix: string, valueText: string, gap: number, format: (v: number) => string): RankLine {
+  const head = `${prefix} ${valueText}`;
+  if (gap <= 0) return { line: `${head} · es el más preciso`, text: 'es el más preciso', short: [head, 'es el', 'más preciso'] };
+  const gapText = format(gap);
+  // Más cerca de lo que se puede escribir con estos decimales: no ponemos «a 0,000».
+  const zero = format(0);
+  const dist = gapText === zero ? `a menos de ${format(Number(zero.replace(',', '.').replace(/0$/, '1')))}` : `a ${gapText}`;
+  return { line: `${head} · ${dist} del más preciso`, text: `${dist} del más preciso`, short: [head, `${dist} del`, 'más preciso'] };
+}
+
 /** Núcleo común: columnas con caja de los demás, punto rojo del dispositivo abierto y su frase de posición. */
 export function buildColumnRankChart(
   input: RankInputColumn[], deviceId: string, deviceName: string, geom: RankGeometry, scale: RankScale, reference: string,
@@ -191,6 +217,7 @@ export function buildColumnRankChart(
   const columns = input.map((col, i): RankColumn => {
     const x0 = left + i * width, x1 = x0 + width, cx = x0 + width / 2;
     const own = col.items.find(d => d.device_id === deviceId) ?? null;
+    const maxValue = col.items.length ? Math.max(...col.items.map(d => d.value)) : NaN;
     if (own && !name) name = own.name;
     const label = col.label;
     const others = col.items.filter(d => d.device_id !== deviceId).map((d): RankPoint => ({
@@ -212,8 +239,12 @@ export function buildColumnRankChart(
       const nOthers = others.length;
       const ties = nOthers - worse - better;
       const valueText = scale.format(own.value);
+      const gap = Math.max(0, maxValue - own.value);
       featured = {
         value: own.value, sessions: own.sessions ?? 0, y: fy, valueText, greyText: `${col.greyPrefix} ${valueText}`,
+        maxValue, gap,
+        countLine: countLine(better, nOthers),
+        gapLine: nOthers > 0 ? gapLine(col.greyPrefix, valueText, gap, scale.format) : null,
         better, ties, worse, nOthers,
         topPct: topPct({ better, ties, worse, nOthers }),
         phrase: rankPhrase({ better, ties, worse, nOthers }, scale.noOthersText),
@@ -263,12 +294,14 @@ export function buildRankChart(
 export function rankSentence(col: RankColumn, reference = 'Polar H10'): string {
   const f = col.featured;
   if (!f) return col.noDataText;
-  return `su concordancia con la ${reference} (CCC de Lin, media por sesión) es ${formatCcc(f.value)}; ${f.phrase.text}.`;
+  const facts = f.countLine && f.gapLine ? `${f.countLine.text}; ${f.gapLine.text}; ` : '';
+  return `su concordancia con la ${reference} (CCC de Lin, media por sesión) es ${formatCcc(f.value)}; ${facts}${f.phrase.text}.`;
 }
 
 /** Viñeta genérica (texto plano): «{sentencePrefix} {valor}; {frase}.» o el texto sin datos de la columna. */
 export function columnSentence(chart: RankChart, col: RankColumn): string {
   const f = col.featured;
   if (!f) return col.noDataText;
-  return `${chart.sentencePrefix} ${f.valueText}; ${f.phrase.text}.`;
+  const facts = f.countLine && f.gapLine ? `${f.countLine.text}; ${f.gapLine.text}; ` : '';
+  return `${chart.sentencePrefix} ${f.valueText}; ${facts}${f.phrase.text}.`;
 }

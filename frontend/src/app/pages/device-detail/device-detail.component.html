@@ -548,9 +548,16 @@
           <div class="rank-foot-col" *ngFor="let col of rc.columns">
             <div class="rank-foot-sport">{{ col.label }}</div>
             <ng-container *ngIf="col.featured as f; else noData">
-              <div class="rank-foot-phrase" *ngIf="!rankCompact"><span>{{ f.phrase.line1 }}</span> <span>{{ f.phrase.line2 }}</span></div>
-              <div class="rank-foot-phrase compact" *ngIf="rankCompact"><span *ngFor="let line of f.phrase.short">{{ line }}</span></div>
-              <div class="rank-foot-value" *ngIf="!rankCompact">{{ f.greyText }}</div>
+              <ng-container *ngIf="!rankCompact; else compactFoot">
+                <div class="rank-foot-phrase rank-foot-count" *ngIf="f.countLine as c"><span>{{ c.line }}</span></div>
+                <div class="rank-foot-value rank-foot-gap">{{ f.gapLine ? f.gapLine.line : f.greyText }}</div>
+                <div class="rank-foot-phrase"><span>{{ f.phrase.line1 }}</span> <span>{{ f.phrase.line2 }}</span></div>
+              </ng-container>
+              <ng-template #compactFoot>
+                <div class="rank-foot-phrase compact rank-foot-count" *ngIf="f.countLine as c"><span *ngFor="let line of c.short">{{ line }}</span></div>
+                <div class="rank-foot-value compact rank-foot-gap" *ngIf="f.gapLine as g"><span *ngFor="let line of g.short">{{ line }}</span></div>
+                <div class="rank-foot-phrase compact"><span *ngFor="let line of f.phrase.short">{{ line }}</span></div>
+              </ng-template>
             </ng-container>
             <ng-template #noData>
               <div class="rank-foot-nodata">Todavía sin datos</div>
@@ -563,7 +570,7 @@
       <ul class="rank-sentences">
         <li *ngFor="let col of rc.columns">
           <b>{{ col.label }}:</b>{{ ' ' }}          <ng-container *ngIf="col.featured as f; else noDataLi">
-            {{ rc.sentencePrefix }} <b>{{ f.valueText }}</b>; {{ f.phrase.text }}.
+            {{ rc.sentencePrefix }} <b>{{ f.valueText }}</b>;<ng-container *ngIf="f.countLine && f.gapLine"> {{ f.countLine.text }}; {{ f.gapLine.text }};</ng-container> {{ f.phrase.text }}.
           </ng-container>
           <ng-template #noDataLi>{{ col.noDataText }}</ng-template>
         </li>

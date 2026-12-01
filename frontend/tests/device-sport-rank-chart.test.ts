@@ -1,6 +1,6 @@
 import {
   MIN_BOX, RANK_CHART, RANK_CHART_COMPACT, axisMin, boxStats, buildRankChart, formatCcc, formatPct, formatTick, jitter,
-  quantile, rankPhrase, rankSentence, topPct,
+  quantile, rankPhrase, rankSentence, topPct, countLine, gapLine,
 } from '../src/app/pages/device-detail/device-sport-rank-chart';
 import type { SportCorrelationItem, SportCorrelationSummary } from '../src/app/models/sport-validation.model';
 
@@ -86,7 +86,9 @@ test('Forerunner 70 sobre CCC: 0,934 y 80 / 44,4 / 30 (Biceps incluida)', () => 
   eq(chart.axisGloss, '1 = igual que la banda · 0 = no se parece');
   eq(chart.sentencePrefix, 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es');
   eq(chart.columns[0].noDataText, 'todavía no lo hemos medido en carrera.');
-  eq(rankSentence(run), 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,934; está en el 80 % más preciso de los que hemos medido.');
+  eq(rankSentence(run), 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,934; 7 de 9 lo miden mejor; a 0,061 del más preciso; está en el 80 % más preciso de los que hemos medido.');
+  eq(run.featured!.countLine!.line, '7 de 9 lo miden mejor'); eq(run.featured!.gapLine!.line, 'CCC 0,934 · a 0,061 del más preciso');
+  eq(run.featured!.gapLine!.short.join(' / '), 'CCC 0,934 / a 0,061 del / más preciso'); eq(run.featured!.countLine!.short.join(' / '), '7 de 9 / lo miden mejor');
   const y = (v: number) => RANK_CHART.bottom - v * (RANK_CHART.bottom - RANK_CHART.top);
   assert(close(run.featured!.y, y(0.9342)), 'y scale');
   eq(run.featured!.valueX, run.x1 - 8);
@@ -97,7 +99,10 @@ test('Huawei 10 / 66,7 / 10 y Realme 100 / 100 / 90', () => {
   eq(pcts('huawei').join(' | '), '10 % | 66,7 % | 10 %');
   eq(pcts('realme').join(' | '), '100 % | 100 % | 90 %');
   eq(phrases('realme')[0], 'está en el 100 % más preciso de los que hemos medido');
-  eq(rankSentence(cols('huawei')[0]), 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,995; está en el 10 % más preciso de los que hemos medido.');
+  eq(rankSentence(cols('huawei')[0]), 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,995; ninguno de los 9 lo mide mejor; es el más preciso; está en el 10 % más preciso de los que hemos medido.');
+  const hw = cols('huawei')[0].featured!;
+  eq(hw.countLine!.line, 'Ninguno de los 9 lo mide mejor'); eq(hw.gapLine!.line, 'CCC 0,995 · es el más preciso'); eq(hw.gap, 0);
+  eq(hw.countLine!.short.join(' / '), 'Ninguno / de los 9 / lo mide mejor'); eq(hw.gapLine!.short.join(' / '), 'CCC 0,995 / es el / más preciso');
 });
 
 test('burbuja con nombre, deporte y CCC a 3 decimales', () => {
@@ -124,6 +129,20 @@ test('pocos dispositivos: sin caja; único dispositivo: sin porcentaje; empates 
   const solo = buildRankChart(tiny, 'a')!.columns[1].featured!;
   assert(solo.topPct === null && solo.nOthers === 0, 'solo');
   eq(solo.phrase.text, 'todavía no hemos medido otros dispositivos en este deporte');
+});
+
+test('líneas de recuento y distancia: singular, plural, ninguno, empate en cabeza y huecos diminutos', () => {
+  eq(countLine(1, 12)!.line, '1 de 12 lo mide mejor'); eq(countLine(8, 12)!.line, '8 de 12 lo miden mejor');
+  eq(countLine(0, 12)!.line, 'Ninguno de los 12 lo mide mejor'); assert(countLine(0, 0) === null, 'no others');
+  eq(gapLine('CCC', '0,959', 0.035, formatCcc).line, 'CCC 0,959 · a 0,035 del más preciso');
+  eq(gapLine('CCC', '0,995', 0, formatCcc).line, 'CCC 0,995 · es el más preciso');
+  eq(gapLine('CCC', '0,995', 0.0002, formatCcc).text, 'a menos de 0,001 del más preciso');
+  const tie: SportCorrelationSummary = { ...summary, sports: { running: [item('a', 0.95), item('b', 0.95), item('c', 0.9)], cycling: [item('a', 0.9)], gym: [] } };
+  const run = buildRankChart(tie, 'b')!.columns[0];
+  const cyc = buildRankChart(tie, 'a')!.columns[1];
+  eq(run.featured!.gapLine!.line, 'CCC 0,950 · es el más preciso'); eq(run.featured!.countLine!.line, 'Ninguno de los 2 lo mide mejor');
+  assert(cyc.featured!.countLine === null && cyc.featured!.gapLine === null, 'solo: sin recuento ni distancia');
+  eq(rankSentence(cyc), 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,900; todavía no hemos medido otros dispositivos en este deporte.');
 });
 
 test('orden de deportes, geometría de móvil y ticks con coma', () => {

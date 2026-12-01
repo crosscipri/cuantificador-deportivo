@@ -43,7 +43,11 @@ test('Forerunner 70: HRV 85,0 · 33,3 %, FC 88,4 · 83,3 %, GPS 98,4 · 16,7 %',
   eq(hr.featured!.greyText, 'FC 88,4'); eq(gps.featured!.greyText, 'GPS 98,4');
   eq(hrv.featured!.phrase.text, 'está en el 33,3 % más preciso de los que hemos medido');
   eq(gps.featured!.phrase.short.join(' / '), 'Está en el / 16,7 % / más preciso / de los que / hemos medido');
-  eq(columnSentence(chart, hrv), 'su puntuación en nuestra comparativa general es 85,0; está en el 33,3 % más preciso de los que hemos medido.');
+  eq(columnSentence(chart, hrv), 'su puntuación en nuestra comparativa general es 85,0; 1 de 5 lo mide mejor; a 10,9 del más preciso; está en el 33,3 % más preciso de los que hemos medido.');
+  eq(hrv.featured!.countLine!.line, '1 de 5 lo mide mejor'); eq(hrv.featured!.gapLine!.line, 'HRV 85,0 · a 10,9 del más preciso');
+  eq(hr.featured!.countLine!.line, '4 de 5 lo miden mejor'); eq(hr.featured!.gapLine!.line, 'FC 88,4 · a 8,7 del más preciso');
+  eq(gps.featured!.countLine!.line, 'Ninguno de los 5 lo mide mejor'); eq(gps.featured!.gapLine!.line, 'GPS 98,4 · es el más preciso');
+  eq(columnSentence(chart, gps), 'su puntuación en nuestra comparativa general es 98,4; ninguno de los 5 lo mide mejor; es el más preciso; está en el 16,7 % más preciso de los que hemos medido.');
   assert(hrv.others.length === 5 && !hrv.others.some(p => p.deviceId === 'fr70'), 'others');
   assert(hrv.box !== null, 'box');
 });
@@ -55,10 +59,12 @@ test('Huawei 66,7 / 16,7 / 50; Fitbit Air sin GPS; Realme solo GPS', () => {
   const realme = buildScoreRankChart(data, 'realme')!;
   assert(realme.hasFeatured, 'realme has gps');
   eq(columnSentence(realme, realme.columns[0]), 'todavía no lo hemos medido en HRV.');
+  eq(realme.columns[2].featured!.countLine!.line, '4 de 5 lo miden mejor'); eq(realme.columns[2].featured!.gapLine!.line, 'GPS 72,0 · a 26,4 del más preciso');
   eq(columnSentence(realme, realme.columns[1]), 'todavía no lo hemos medido en FC en reposo.');
   eq(realme.columns[0].others.length, 6);
   const air = buildScoreRankChart(data, 'air')!;
   eq(columnSentence(air, air.columns[2]), 'todavía no lo hemos medido en GPS.');
+  eq(air.columns[0].featured!.gapLine!.line, 'HRV 95,9 · es el más preciso');
 });
 
 test('sin ninguna puntuación: sin marca roja; burbuja «nombre · columna · valor»', () => {
