@@ -21,6 +21,7 @@ from .night_validation import pair_stats
 router = APIRouter(prefix="/api", tags=["sport validation"])
 
 VERSION = "sport-validation-2"
+SUMMARY_VERSION = "sport-correlation-summary-1"
 SPORTS = ("running", "gym", "cycling")
 SPORT_LABELS = {"running": "Carrera", "gym": "Fuerza", "cycling": "Ciclismo"}
 # Clave extra de la respuesta: los segundos de los tres deportes juntos.
@@ -97,15 +98,28 @@ def session_info(doc, pairs):
     }
 
 
+def device_names(devices):
+    return {str(d["_id"]): d.get("name") or "Dispositivo" for d in devices}
+
+
+def session_key(doc, names):
+    """(deporte, device_id) de una sesión que entra en la validación, o ``None``."""
+    sport = doc.get("sport_type")
+    device_id = str(doc.get("device_id"))
+    name = names.get(device_id)
+    if sport not in SPORTS or name is None or name.strip().lower() in EXCLUDED_NAMES:
+        return None
+    return sport, device_id
+
+
 def build_sport_validation(devices, sessions):
-    names = {str(d["_id"]): d.get("name") or "Dispositivo" for d in devices}
+    names = device_names(devices)
     groups = {}
     for doc in sessions:
-        sport = doc.get("sport_type")
-        device_id = str(doc.get("device_id"))
-        name = names.get(device_id)
-        if sport not in SPORTS or name is None or name.strip().lower() in EXCLUDED_NAMES:
+        key = session_key(doc, names)
+        if key is None:
             continue
+        sport, device_id = key
         pairs = session_pairs(doc)
         if not pairs:
             continue
@@ -147,6 +161,79 @@ def build_sport_validation(devices, sessions):
         "series_max": SERIES_MAX,
         "sports": out,
     }
+
+
+def rank_against_others(value, others):
+    """Posición de ``value`` frente a las r de los demás dispositivos.
+
+    ``perc``: percentil, % de los demás con r menor (los empates cuentan la mitad,
+    como ``scipy.stats.percentileofscore`` con ``kind="rank"``).
+    ``better_pct``: % de los demás con r estrictamente mayor (sin empates,
+    ``better_pct = 100 − perc``)."""
+    others = [o for o in others if _ok(o)]
+    total = len(others)
+    if value is None or not total:
+        return {"n_others": total, "worse": None, "ties": None, "better": None, "perc": None, "better_pct": None}
+    worse = sum(1 for o in others if o < value)
+    better = sum(1 for o in others if o > value)
+    ties = total - worse - better
+    return {
+        "n_others": total,
+        "worse": worse,
+        "ties": ties,
+        "better": better,
+        "perc": round(100.0 * (worse + 0.5 * ties) / total, 1),
+        "better_pct": round(100.0 * better / total, 1),
+    }
+
+
+def build_sport_correlation_summary(devices, sessions):
+    """Resumen ligero: r de Pearson de cada dispositivo y deporte frente a Polar H10.
+
+    Mismo cálculo que ``build_sport_validation`` (segundos agrupados de todas las
+    sesiones, mismas exclusiones), pero sin muestras ni curvas. Por dispositivo y
+    deporte añade su posición frente a los demás (``rank_against_others``)."""
+    names = device_names(devices)
+    groups = {}
+    for doc in sessions:
+        key = session_key(doc, names)
+        if key is None:
+            continue
+        pairs = session_pairs(doc)
+        if not pairs:
+            continue
+        group = groups.setdefault(key, {"sessions": 0, "pairs": []})
+        group["sessions"] += 1
+        group["pairs"].extend(pairs)
+    out = {sport: [] for sport in SPORTS}
+    for (sport, device_id), group in groups.items():
+        stats = pair_stats(group["pairs"])
+        if not stats["n"] or stats["r"] is None:
+            continue
+        out[sport].append({"device_id": device_id, "name": names[device_id], "sessions": group["sessions"],
+                           "n": stats["n"], "r": stats["r"]})
+    for items in out.values():
+        for item in items:
+            item["rank"] = rank_against_others(item["r"], [o["r"] for o in items if o is not item])
+        items.sort(key=lambda x: (-x["r"], x["name"].lower()))
+    return {
+        "version": SUMMARY_VERSION,
+        "reference": "Polar H10",
+        "metric": "r",
+        "sport_labels": dict(SPORT_LABELS),
+        "sports": out,
+    }
+
+
+@router.get("/sport-validation/correlation-summary")
+async def get_sport_correlation_summary(request: Request):
+    db = request.app.state.db
+    devices = [d async for d in db.devices.find({}, {"name": 1})]
+    sessions = [s async for s in db.sessions.find(
+        {"sport_type": {"$in": list(SPORTS)}},
+        {"device_id": 1, "sport_type": 1, "fc_data.reference": 1, "fc_data.device": 1},
+    )]
+    return await run_in_threadpool(build_sport_correlation_summary, devices, sessions)
 
 
 @router.get("/sport-validation")

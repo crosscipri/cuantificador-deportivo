@@ -58,3 +58,35 @@ export interface SportValidationResponse {
   series_max?: number;
   sports: Record<SportViewKey, SportValidationDevice[]>;
 }
+
+/** Posición de un dispositivo frente a los demás en un deporte (r de Pearson). */
+export interface SportCorrelationRank {
+  /** Dispositivos con los que se compara (todos menos él). */
+  n_others: number;
+  worse: number | null;
+  ties: number | null;
+  better: number | null;
+  /** Percentil: % de los demás con r menor (empates cuentan la mitad). */
+  perc: number | null;
+  /** % de los demás con r estrictamente mayor («obtienen mejores resultados»). */
+  better_pct: number | null;
+}
+
+export interface SportCorrelationItem {
+  device_id: string;
+  name: string;
+  sessions: number;
+  /** Segundos emparejados con Polar H10 (mismo n que la validación por deporte). */
+  n: number;
+  r: number;
+  rank: SportCorrelationRank;
+}
+
+/** Respuesta de GET /api/sport-validation/correlation-summary (solo r por dispositivo y deporte). */
+export interface SportCorrelationSummary {
+  version: string;
+  reference: string;
+  metric: 'r';
+  sport_labels: Record<SportKey, string>;
+  sports: Record<SportKey, SportCorrelationItem[]>;
+}

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, QueryList, ViewChildren } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, QueryList, ViewChildren } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
@@ -20,6 +20,8 @@ import { BaseChartDirective } from 'ng2-charts';
 import { ChartViewerComponent } from '../../shared/chart-viewer/chart-viewer.component';
 import { MetricsTableComponent } from '../../shared/metrics-table/metrics-table.component';
 import { downloadCanvasPng, withHighResolutionChartExport } from '../../shared/chart-export';
+import { SportCorrelationSummary } from '../../models/sport-validation.model';
+import { RANK_CHART, RANK_CHART_COMPACT, RankChart, RankColumn, RankPoint, buildRankChart, featuredCaption, formatR, rankSentence } from './device-sport-rank-chart';
 
 interface GpsScoreRow {
   name: string; color: string;
@@ -141,6 +143,17 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     },
   };
 
+  // Dónde queda el dispositivo frente al resto, por deporte (r con Polar H10).
+  rankSummary: SportCorrelationSummary | null = null;
+  rankChart: RankChart | null = null;
+  rankLoading = false;
+  rankError = false;
+  rankHover: (RankPoint & { sport: string }) | null = null;
+  rankCompact = false;
+  readonly formatR = formatR;
+  readonly featuredCaption = featuredCaption;
+  readonly rankSentence = rankSentence;
+
   gpsTrackData: GpsStoredScores<GpsTrackModeScore> | null = null;
   gpsUrbanData: GpsStoredScores<GpsUrbanModeScore> | null = null;
 
@@ -185,6 +198,7 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     if (!this.deviceId) { this.router.navigate(['/devices']); return; }
     this.loadDevice();
     this.loadGpsScores();
+    this.loadSportRank();
 
     this.sportSub = this.uploadForm.get('sportType')!.valueChanges.subscribe(sport => {
       this.uploadForm.get('trainingType')!.reset('');
@@ -203,6 +217,7 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     this.api.getDevice(this.deviceId).subscribe({
       next: dev => {
         this.device = dev;
+        this.buildSportRank();
         this.loadSessions();
       },
       error: () => this.router.navigate(['/devices']),
@@ -640,6 +655,36 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     if (v >= 50) return 'q-orange';
     return 'q-bad';
   }
+
+  // ── Posición frente al resto por deporte ───────────────────────────────
+
+  loadSportRank(): void {
+    this.rankLoading = true;
+    this.api.getSportCorrelationSummary().subscribe({
+      next: summary => { this.rankSummary = summary; this.rankLoading = false; this.buildSportRank(); },
+      error: () => { this.rankLoading = false; this.rankError = true; },
+    });
+  }
+
+  buildSportRank(): void {
+    this.rankCompact = typeof window !== 'undefined' && window.innerWidth < 640;
+    const geom = this.rankCompact ? RANK_CHART_COMPACT : RANK_CHART;
+    this.rankChart = buildRankChart(this.rankSummary, this.deviceId, this.device?.name ?? '', geom);
+  }
+
+  @HostListener('window:resize')
+  onRankResize(): void {
+    const compact = window.innerWidth < 640;
+    if (compact !== this.rankCompact) this.buildSportRank();
+  }
+
+  get hasRankData(): boolean {
+    return !!this.rankChart?.columns.some(c => c.others.length || c.featured);
+  }
+
+  rankHoverOn(col: RankColumn, pt: RankPoint): void { this.rankHover = { ...pt, sport: col.label }; }
+  rankHoverOff(): void { this.rankHover = null; }
+  trackRankPoint(_: number, pt: RankPoint): string { return pt.deviceId; }
 
   // ── Correlation chart ─────────────────────────────────────────────────────
 

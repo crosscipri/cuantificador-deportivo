@@ -10,7 +10,8 @@
     "test:rmssd": "node tests/run-rmssd-tests.mjs",
     "test:night-validation": "node tests/run-night-validation-tests.mjs",
     "test:sport-validation": "node tests/run-sport-validation-tests.mjs",
-    "test:precision-price": "node tests/run-precision-price-tests.mjs"
+    "test:precision-price": "node tests/run-precision-price-tests.mjs",
+    "test:device-rank": "node tests/run-device-rank-tests.mjs"
   },
   "private": true,
   "dependencies": {

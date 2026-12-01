@@ -5,7 +5,7 @@ import { AggregateResult, AiAnalysis, AiVerdict, Device, IntervalAnalysis, Sessi
 import { GpsTestSummary, GpsTestDetail, GpsAiAnalysis, UrbanTestSummary, UrbanTestDetail, UrbanAiAnalysis, GpsTrackModeScore, GpsUrbanModeScore, GpsStoredScores, GpsOverviewEntry } from '../models/gps-analysis.model';
 import { NocturnalHrvSummary, NocturnalHrvDetail, NocturnalHrvAiAnalysis, NocturnalHrvAggregated, NocturnalHrvGlobalAiAnalysis, HrvOverviewEntry } from '../models/hrv-analysis.model';
 import { NightValidationResponse } from '../models/night-validation.model';
-import { SportValidationResponse } from '../models/sport-validation.model';
+import { SportCorrelationSummary, SportValidationResponse } from '../models/sport-validation.model';
 import { PrecisionPriceResponse } from '../models/precision-price.model';
 
 @Injectable({ providedIn: 'root' })
@@ -256,6 +256,11 @@ export class ApiService {
 
   getSportValidation(): Observable<SportValidationResponse> {
     return this.http.get<SportValidationResponse>(`${this.base}/sport-validation`);
+  }
+
+  /** Solo la r de cada dispositivo y deporte frente a Polar H10, con su posición frente al resto. */
+  getSportCorrelationSummary(): Observable<SportCorrelationSummary> {
+    return this.http.get<SportCorrelationSummary>(`${this.base}/sport-validation/correlation-summary`);
   }
 
   // ── Precisión-precio (nota de MAE y r frente al precio verificado) ────────

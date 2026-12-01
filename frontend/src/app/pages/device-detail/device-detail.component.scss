@@ -675,3 +675,29 @@
   position: relative;
   height: 480px;
 }
+
+// ── Frente al resto de dispositivos, por deporte ──────────────────
+.rank-chart-svg { max-width: 860px; margin: 0 auto; }
+.rank-dot { cursor: pointer; transition: r .12s; }
+.rank-dot:hover { r: 6; }
+.rank-chart-svg.compact {
+  text { font-size: 10.5px; }
+  .rank-col-label { font-size: 12.5px; }
+  .rank-caption { font-size: 11px; }
+}
+.rank-hover {
+  min-height: 18px; margin: 4px 4px 0; font-size: 12px; color: var(--ink-3);
+  &.on { color: var(--ink); }
+}
+.rank-sentences {
+  margin: 8px 4px 4px; padding-left: 18px; font-size: 13px; color: var(--ink-2);
+  li { margin: 2px 0; }
+}
+.rank-legend {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 4px 4px; font-size: 11.5px; color: var(--ink-3);
+  span { display: inline-flex; align-items: center; gap: 6px; }
+  .lg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .lg-dot.red { background: #dc2626; }
+  .lg-dot.black { background: #111827; }
+  .lg-box { width: 14px; height: 9px; background: #cbd5e1; border: 1px solid #64748b; border-bottom: 2px solid #2563eb; display: inline-block; }
+}
