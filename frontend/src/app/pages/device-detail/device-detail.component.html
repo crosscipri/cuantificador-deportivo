@@ -463,10 +463,30 @@
     <p class="rank-sub">Comparamos las pulsaciones de {{ rc.deviceName }} con las de la banda de pecho {{ rc.reference }},
       nuestra referencia, sesión a sesión, y hacemos la media: es la misma cifra que en nuestra comparativa general.
       Cuanto más arriba en la gráfica, más se parece a la banda y más preciso es.</p>
+    <ng-container *ngTemplateOutlet="rankBody; context: { $implicit: rc, kind: 'sport' }"></ng-container>
+  </ng-container>
+
+  <!-- ── Posición frente al resto en HRV, FC en reposo y GPS (puntuaciones de la comparativa general) ── -->
+  <ng-container *ngIf="hasScoreRankData && scoreRankChart as rc">
+    <div class="section-header" style="margin-top:28px">
+      <div class="section-inner">
+        <span class="section-num">§</span>
+        <h2 class="rank-title">Frente al resto de dispositivos que hemos medido, en HRV, FC en reposo y GPS</h2>
+      </div>
+      <div class="divider"></div>
+    </div>
+    <p class="rank-sub">Son las mismas puntuaciones de 0 a 100 que en nuestra comparativa general: el HRV y la FC en reposo
+      miden cuánto se parecen sus noches a las de nuestra banda de pecho Polar, y el GPS, lo bien que sigue el recorrido
+      en pista y en ciudad. Cuanto más arriba en la gráfica, más preciso es.</p>
+    <ng-container *ngTemplateOutlet="rankBody; context: { $implicit: rc, kind: 'score' }"></ng-container>
+  </ng-container>
+
+  <!-- Cuerpo común de las gráficas «frente al resto»: gráfica, burbuja, textos por columna, viñetas y leyenda -->
+  <ng-template #rankBody let-rc let-kind="kind">
     <div class="corr-chart-wrap rank-chart-wrap">
-      <div class="rank-plot">
+      <div class="rank-plot" [attr.data-rank]="kind">
         <svg [attr.viewBox]="'0 0 ' + rc.geom.width + ' ' + rc.geom.height" class="rank-chart-svg" [class.compact]="rankCompact"
-             role="img" [attr.aria-label]="'CCC de Lin de ' + rc.deviceName + ' con la ' + rc.reference + ' por deporte frente al resto de dispositivos que hemos medido'">
+             role="img" [attr.aria-label]="rc.ariaLabel">
           <!-- Rejilla Y -->
           <g *ngFor="let t of rc.yTicks">
             <line [attr.x1]="rc.geom.left" [attr.y1]="t.y" [attr.x2]="rc.geom.right" [attr.y2]="t.y"
@@ -479,13 +499,13 @@
           <!-- Eje Y en palabras y flecha verde: más alto es mejor -->
           <ng-container *ngIf="!rankCompact; else compactAxis">
             <text x="10" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="10" fill="var(--ink-3)"
-                  [attr.transform]="'rotate(-90,10,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">CCC de Lin con la {{ rc.reference }} (media por sesión)</text>
+                  [attr.transform]="'rotate(-90,10,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">{{ rc.axisLabel }}</text>
             <text x="21" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="9" fill="var(--ink-4)"
-                  [attr.transform]="'rotate(-90,21,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">1 = igual que la banda · 0 = no se parece</text>
+                  [attr.transform]="'rotate(-90,21,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">{{ rc.axisGloss }}</text>
           </ng-container>
           <ng-template #compactAxis>
             <text x="10" [attr.y]="(rc.geom.top + rc.geom.bottom) / 2" text-anchor="middle" font-size="9.5" fill="var(--ink-3)"
-                  [attr.transform]="'rotate(-90,10,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">CCC de Lin (media por sesión)</text>
+                  [attr.transform]="'rotate(-90,10,' + (rc.geom.top + rc.geom.bottom) / 2 + ')'">{{ rc.axisLabelCompact }}</text>
           </ng-template>
           <g class="rank-better-arrow" [attr.transform]="'translate(' + (rankCompact ? 30 : 34) + ',0)'">
             <line x1="0" [attr.y1]="rc.geom.bottom - 8" x2="0" [attr.y2]="rc.geom.top + 10" stroke="#16a34a" stroke-width="2.5"/>
@@ -515,12 +535,12 @@
               <line [attr.x1]="col.x0 + 6" [attr.y1]="f.y" [attr.x2]="col.x1 - 6" [attr.y2]="f.y" stroke="#dc2626" stroke-width="2"/>
               <circle [attr.cx]="col.cx" [attr.cy]="f.y" r="5.5" fill="#dc2626" stroke="#fff" stroke-width="1.2"/>
               <text [attr.x]="f.valueX" [attr.y]="f.valueY" text-anchor="end" font-size="10.5" font-weight="700"
-                    fill="#dc2626" class="rank-value">{{ formatCcc(f.value) }}</text>
+                    fill="#dc2626" class="rank-value">{{ f.valueText }}</text>
             </g>
           </ng-container>
         </svg>
         <!-- Burbuja del punto bajo el puntero: fuera del flujo, nunca como título -->
-        <div class="rank-tip" *ngIf="rankTip as tip" [style.left.px]="tip.x" [style.top.px]="tip.y" role="tooltip">{{ tip.text }}</div>
+        <div class="rank-tip" *ngIf="rankTip?.kind === kind && rankTip as tip" [style.left.px]="tip.x" [style.top.px]="tip.y" role="tooltip">{{ tip.text }}</div>
         <!-- Textos de cada deporte: cada columna tiene su propio hueco y ajusta su texto -->
         <div class="rank-foot"
              [style.margin-left.%]="rc.geom.left / rc.geom.width * 100"
@@ -530,7 +550,7 @@
             <ng-container *ngIf="col.featured as f; else noData">
               <div class="rank-foot-phrase" *ngIf="!rankCompact"><span>{{ f.phrase.line1 }}</span> <span>{{ f.phrase.line2 }}</span></div>
               <div class="rank-foot-phrase compact" *ngIf="rankCompact"><span *ngFor="let line of f.phrase.short">{{ line }}</span></div>
-              <div class="rank-foot-value" *ngIf="!rankCompact">CCC {{ formatCcc(f.value) }}</div>
+              <div class="rank-foot-value" *ngIf="!rankCompact">{{ f.greyText }}</div>
             </ng-container>
             <ng-template #noData>
               <div class="rank-foot-nodata">Todavía sin datos</div>
@@ -543,9 +563,9 @@
       <ul class="rank-sentences">
         <li *ngFor="let col of rc.columns">
           <b>{{ col.label }}:</b>{{ ' ' }}          <ng-container *ngIf="col.featured as f; else noDataLi">
-            su concordancia con la {{ rc.reference }} (CCC de Lin, media por sesión) es <b>{{ formatCcc(f.value) }}</b>; {{ f.phrase.text }}.
+            {{ rc.sentencePrefix }} <b>{{ f.valueText }}</b>; {{ f.phrase.text }}.
           </ng-container>
-          <ng-template #noDataLi>todavía no lo hemos medido en {{ col.label.toLowerCase() }}.</ng-template>
+          <ng-template #noDataLi>{{ col.noDataText }}</ng-template>
         </li>
       </ul>
       <div class="rank-legend">
@@ -554,7 +574,7 @@
         <span><i class="lg-box"></i>Caja: donde cae la mitad de los demás · línea azul: el del medio</span>
       </div>
     </div>
-  </ng-container>
+  </ng-template>
 
   <!-- ── GPS Score ── -->
   <ng-container *ngIf="gpsTrackData || gpsUrbanData">

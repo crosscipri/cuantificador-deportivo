@@ -80,6 +80,12 @@ test('Forerunner 70 sobre CCC: 0,934 y 80 / 44,4 / 30 (Biceps incluida)', () => 
   eq(pcts('fr70').join(' | '), '80 % | 44,4 % | 30 %');
   assert(!run.others.some(p => p.deviceId === 'fr70') && run.others.some(p => p.name === 'FitBit Air Biceps'), 'others');
   eq(formatCcc(run.featured!.value), '0,934');
+  eq(run.featured!.valueText, '0,934'); eq(run.featured!.greyText, 'CCC 0,934');
+  const chart = buildRankChart(summary, 'fr70', 'Garmin Forerunner 70')!;
+  eq(chart.axisLabel, 'CCC de Lin con la Polar H10 (media por sesión)'); eq(chart.axisLabelCompact, 'CCC de Lin (media por sesión)');
+  eq(chart.axisGloss, '1 = igual que la banda · 0 = no se parece');
+  eq(chart.sentencePrefix, 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es');
+  eq(chart.columns[0].noDataText, 'todavía no lo hemos medido en carrera.');
   eq(rankSentence(run), 'su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,934; está en el 80 % más preciso de los que hemos medido.');
   const y = (v: number) => RANK_CHART.bottom - v * (RANK_CHART.bottom - RANK_CHART.top);
   assert(close(run.featured!.y, y(0.9342)), 'y scale');

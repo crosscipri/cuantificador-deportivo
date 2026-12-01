@@ -22,6 +22,8 @@ import { MetricsTableComponent } from '../../shared/metrics-table/metrics-table.
 import { downloadCanvasPng, withHighResolutionChartExport } from '../../shared/chart-export';
 import { SportCorrelationSummary } from '../../models/sport-validation.model';
 import { RANK_CHART, RANK_CHART_COMPACT, RankChart, RankColumn, RankPoint, buildRankChart, formatCcc } from './device-sport-rank-chart';
+import { buildScoreRankChart } from './device-score-rank-chart';
+import { DeviceRankScores } from '../../models/device-rank-scores.model';
 
 interface GpsScoreRow {
   name: string; color: string;
@@ -149,10 +151,13 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
   rankLoading = false;
   rankError = false;
   /** Burbuja del punto negro bajo el puntero (posición en px dentro de .rank-plot). */
-  rankTip: { text: string; x: number; y: number } | null = null;
+  rankTip: { text: string; x: number; y: number; kind: string } | null = null;
   private rankTipTimer?: ReturnType<typeof setTimeout>;
   rankCompact = false;
   readonly formatCcc = formatCcc;
+  // Lo mismo para HRV, FC en reposo y GPS (puntuaciones 0–100 de la comparativa general).
+  scoreRankData: DeviceRankScores | null = null;
+  scoreRankChart: RankChart | null = null;
 
   gpsTrackData: GpsStoredScores<GpsTrackModeScore> | null = null;
   gpsUrbanData: GpsStoredScores<GpsUrbanModeScore> | null = null;
@@ -199,6 +204,7 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     this.loadDevice();
     this.loadGpsScores();
     this.loadSportRank();
+    this.loadScoreRank();
 
     this.sportSub = this.uploadForm.get('sportType')!.valueChanges.subscribe(sport => {
       this.uploadForm.get('trainingType')!.reset('');
@@ -670,6 +676,19 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     this.rankCompact = this.isRankCompact();
     const geom = this.rankCompact ? RANK_CHART_COMPACT : RANK_CHART;
     this.rankChart = buildRankChart(this.rankSummary, this.deviceId, this.device?.name ?? '', geom);
+    this.scoreRankChart = buildScoreRankChart(this.scoreRankData, this.deviceId, this.device?.name ?? '', geom);
+  }
+
+  loadScoreRank(): void {
+    this.api.getDeviceRankScores().subscribe({
+      next: data => { this.scoreRankData = data; this.buildSportRank(); },
+      error: () => { this.scoreRankData = null; },
+    });
+  }
+
+  /** La sección de HRV, FC en reposo y GPS solo sale si el dispositivo tiene al menos una de las tres. */
+  get hasScoreRankData(): boolean {
+    return !!this.scoreRankChart?.hasFeatured;
   }
 
   @HostListener('window:resize')
@@ -706,7 +725,8 @@ export class DeviceDetailComponent implements OnInit, OnDestroy {
     if (!target || !plot) return;
     const dot = target.getBoundingClientRect();
     const box = plot.getBoundingClientRect();
-    this.rankTip = { text: pt.title, x: dot.left + dot.width / 2 - box.left, y: dot.top - box.top };
+    const kind = plot.getAttribute('data-rank') || 'sport';
+    this.rankTip = { text: pt.title, x: dot.left + dot.width / 2 - box.left, y: dot.top - box.top, kind };
     clearTimeout(this.rankTipTimer);
     if (autoHide) this.rankTipTimer = setTimeout(() => this.hideRankTip(), 2500);
   }

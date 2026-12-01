@@ -49,6 +49,7 @@ from comparisons.sleep import router as comparison_sleep_router
 from comparisons.night_validation import router as night_validation_router
 from comparisons.sport_validation import router as sport_validation_router
 from comparisons.precision_price import router as precision_price_router
+from comparisons.overview_scores import router as overview_scores_router, collect_gps_rows, collect_hrv_rows
 
 from reviews.router import router as reviews_router, media_router as review_media_router, public_router as public_reviews_router, create_indexes as create_review_indexes
 
@@ -62,6 +63,7 @@ app.include_router(comparison_sleep_router)
 app.include_router(night_validation_router)
 app.include_router(sport_validation_router)
 app.include_router(precision_price_router)
+app.include_router(overview_scores_router)
 
 app.include_router(reviews_router)
 app.include_router(review_media_router)
@@ -867,50 +869,10 @@ async def get_overview_chart(
 
 @app.get("/api/overview/gps-scores")
 async def get_overview_gps_scores() -> list[dict]:
-    """Best global GPS score per device (best mode present in both track+urban, or best available)."""
-    result = []
-    async for doc in db().gps_scores.find():
-        dev = await db().devices.find_one({"_id": doc["device_id"]}, {"name": 1})
-        if not dev:
-            continue
+    """Best global GPS score per device (best mode present in both track+urban, or best available).
 
-        track_modes = {m["name"].lower(): m for m in (doc.get("track") or {}).get("modes", [])}
-        urban_modes = {m["name"].lower(): m for m in (doc.get("urban") or {}).get("modes", [])}
-
-        best_global: float | None = None
-        best_mode: str | None = None
-
-        # Prefer modes present in both
-        for key, urban in urban_modes.items():
-            track = track_modes.get(key)
-            if track:
-                g = round(urban["urbanScore"] * 0.55 + track["trackScore"] * 0.35 + urban["consistencyScore"] * 0.10, 1)
-                if best_global is None or g > best_global:
-                    best_global = g
-                    best_mode = urban["name"]
-
-        # Fallback: track-only or urban-only
-        if best_global is None and track_modes:
-            bm = max(track_modes.values(), key=lambda m: m["trackScore"])
-            best_global = bm["trackScore"]
-            best_mode = bm["name"]
-        elif best_global is None and urban_modes:
-            bm = max(urban_modes.values(), key=lambda m: m["urbanScore"])
-            best_global = bm["urbanScore"]
-            best_mode = bm["name"]
-
-        if best_global is None:
-            continue
-
-        result.append({
-            "device_id":    str(doc["device_id"]),
-            "name":         dev["name"],
-            "global_score": best_global,
-            "best_mode":    best_mode,
-            "has_track":    bool(doc.get("track")),
-            "has_urban":    bool(doc.get("urban")),
-        })
-
+    Cálculo en ``comparisons.overview_scores.gps_global_score`` (lo comparte la ficha de dispositivo)."""
+    result = await collect_gps_rows(db())
     result.sort(key=lambda x: x["global_score"])  # ascending: worst → best (matches lollipop convention)
     return result
 
@@ -928,86 +890,9 @@ async def get_overview_hrv_scores() -> list[dict]:
 
     Primary source: summary.pearsonR / summary.pearsonRHR stored per session.
     Fallback (sessions without summary fields): compute Pearson r from raw windows.
+    Cálculo en ``comparisons.overview_scores.hrv_hr_scores`` (lo comparte la ficha de dispositivo).
     """
-    def _fisher_z_mean(r_vals: list[float]) -> float | None:
-        """Fisher Z-transform average of a list of Pearson r values."""
-        zs = []
-        for r in r_vals:
-            r_c = max(min(float(r), 0.9999), -0.9999)
-            zs.append(0.5 * math.log((1 + r_c) / (1 - r_c)))
-        if not zs:
-            return None
-        z_mean = sum(zs) / len(zs)
-        return round((math.exp(2 * z_mean) - 1) / (math.exp(2 * z_mean) + 1), 4)
-
-    def _pearson_from_pts(pts: list[tuple[float, float]]) -> float | None:
-        """Fallback: Pearson r from raw (x, y) pairs."""
-        n = len(pts)
-        if n < 3:
-            return None
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        mx, my = sum(xs) / n, sum(ys) / n
-        cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-        sx  = math.sqrt(sum((x - mx) ** 2 for x in xs))
-        sy  = math.sqrt(sum((y - my) ** 2 for y in ys))
-        return round(cov / (sx * sy), 4) if sx * sy > 0 else None
-
-    result = []
-    async for dev in db().devices.find({}, {"name": 1}):
-        dev_id = dev["_id"]
-        sessions = await db().nocturnal_hrv_sessions.find(
-            {"device_id": dev_id}, {"summary": 1, "windows": 1}
-        ).to_list(None)
-        if not sessions:
-            continue
-
-        rmssd_rs: list[float] = []
-        hr_rs:    list[float] = []
-        # Fallback pools for sessions without summary
-        rmssd_fallback: list[tuple[float, float]] = []
-        hr_fallback:    list[tuple[float, float]] = []
-
-        for s in sessions:
-            summ = s.get("summary") or {}
-
-            # ── Primary: use per-session r from stored summary ────────────
-            r_rmssd_sess = summ.get("pearsonR")
-            r_hr_sess    = summ.get("pearsonRHR")
-
-            if r_rmssd_sess is not None and isinstance(r_rmssd_sess, (int, float)):
-                rmssd_rs.append(float(r_rmssd_sess))
-            if r_hr_sess is not None and isinstance(r_hr_sess, (int, float)):
-                hr_rs.append(float(r_hr_sess))
-
-            # ── Fallback: collect raw window points for sessions without summary ──
-            if r_rmssd_sess is None or r_hr_sess is None:
-                for w in (s.get("windows") or []):
-                    rp, rf = w.get("rmssdPolar"), w.get("rmssdFitbit")
-                    hp, hf = w.get("hrPolar"),    w.get("hrFitbit")
-                    if r_rmssd_sess is None and rp is not None and rf is not None:
-                        rmssd_fallback.append((float(rp), float(rf)))
-                    if r_hr_sess is None and hp is not None and hf is not None:
-                        hr_fallback.append((float(hp), float(hf)))
-
-        # If Fisher-Z list is empty, try fallback pool
-        r_rmssd_agg = _fisher_z_mean(rmssd_rs) if rmssd_rs else _pearson_from_pts(rmssd_fallback)
-        r_hr_agg    = _fisher_z_mean(hr_rs)    if hr_rs    else _pearson_from_pts(hr_fallback)
-
-        if r_rmssd_agg is None and r_hr_agg is None:
-            continue
-
-        result.append({
-            "device_id":  str(dev_id),
-            "name":       dev["name"],
-            "hrv_score":  round(r_rmssd_agg * 100, 1) if r_rmssd_agg is not None else None,
-            "hr_score":   round(r_hr_agg    * 100, 1) if r_hr_agg    is not None else None,
-            "n_sessions": len(sessions),
-            # Diagnostic fields (not used by frontend, useful for debugging)
-            "_n_rmssd_sessions": len(rmssd_rs),
-            "_n_hr_sessions":    len(hr_rs),
-        })
-
+    result = await collect_hrv_rows(db())
     result.sort(key=lambda x: (x.get("hrv_score") or 0))
     return result
 

@@ -6,6 +6,7 @@ import { GpsTestSummary, GpsTestDetail, GpsAiAnalysis, UrbanTestSummary, UrbanTe
 import { NocturnalHrvSummary, NocturnalHrvDetail, NocturnalHrvAiAnalysis, NocturnalHrvAggregated, NocturnalHrvGlobalAiAnalysis, HrvOverviewEntry } from '../models/hrv-analysis.model';
 import { NightValidationResponse } from '../models/night-validation.model';
 import { SportCorrelationSummary, SportValidationResponse } from '../models/sport-validation.model';
+import { DeviceRankScores } from '../models/device-rank-scores.model';
 import { PrecisionPriceResponse } from '../models/precision-price.model';
 
 @Injectable({ providedIn: 'root' })
@@ -261,6 +262,11 @@ export class ApiService {
   /** Solo la r de cada dispositivo y deporte frente a Polar H10, con su posición frente al resto. */
   getSportCorrelationSummary(): Observable<SportCorrelationSummary> {
     return this.http.get<SportCorrelationSummary>(`${this.base}/sport-validation/correlation-summary`);
+  }
+
+  /** HRV, FC en reposo y GPS de todos los dispositivos con la misma cifra que la comparativa general, y su ranking. */
+  getDeviceRankScores(): Observable<DeviceRankScores> {
+    return this.http.get<DeviceRankScores>(`${this.base}/overview/device-rank-scores`);
   }
 
   // ── Precisión-precio (nota de MAE y r frente al precio verificado) ────────

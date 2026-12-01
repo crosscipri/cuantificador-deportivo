@@ -728,6 +728,10 @@
   .rank-foot { column-gap: 4px; }
   .rank-foot-col { padding: 0; }
   .rank-foot-sport { font-size: 13.5px; }
+  // «FC en reposo» ocupa dos líneas: las tres columnas reservan dos para que las frases empiecen a la misma altura.
+  .rank-plot[data-rank='score'] .rank-foot-sport {
+    min-height: 2.5em; line-height: 1.25; display: flex; align-items: flex-end; justify-content: center;
+  }
   .rank-foot-phrase { font-size: 10.5px; letter-spacing: -0.015em; line-height: 1.3; span { white-space: nowrap; } }
   .section-inner:has(.rank-title) { flex-shrink: 1; min-width: 0; }
   .rank-title { white-space: normal; }

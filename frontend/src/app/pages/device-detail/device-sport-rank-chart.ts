@@ -8,6 +8,8 @@
  * deporte, una frase de posición que sale solo de ``rankPhrase`` (un único sitio
  * para cambiar el texto): «Está en el X % más preciso de los que hemos medido»,
  * con X = 100 · (demás con CCC mayor o igual + 1) / (demás + 1).
+ * El núcleo (``buildColumnRankChart``) es genérico: la gráfica de HRV, FC en reposo y
+ * GPS (``device-score-rank-chart.ts``) usa el mismo con otra escala y otros textos.
  * Funciones puras para poder probarlas sin Angular.
  */
 import type { SportCorrelationItem, SportCorrelationSummary, SportKey } from '../../models/sport-validation.model';
@@ -43,6 +45,8 @@ export interface RankPhrase { text: string; line1: string; line2: string; short:
 
 export interface RankFeatured {
   value: number; sessions: number; y: number;
+  /** Valor rojo («0,934», «85,0») y línea gris bajo la columna («CCC 0,934», «HRV 85,0»). */
+  valueText: string; greyText: string;
   /** Demás con CCC estrictamente mayor / igual / menor y total de demás. */
   better: number; ties: number; worse: number; nOthers: number;
   /** Puesto entre todos en %: 100 · (mejores + empatados + 1) / (demás + 1) (null si no hay demás). */
@@ -53,7 +57,10 @@ export interface RankFeatured {
 }
 
 export interface RankColumn {
-  sport: SportKey; label: string;
+  /** Clave de la columna (deporte o puntuación). */
+  sport: string; label: string;
+  /** Viñeta sin datos: «todavía no lo hemos medido en carrera.» */
+  noDataText: string;
   x0: number; x1: number; cx: number;
   others: RankPoint[];
   box: RankBox | null;
@@ -69,6 +76,38 @@ export interface RankChart {
   columns: RankColumn[];
   /** Hay datos del dispositivo abierto en algún deporte. */
   hasFeatured: boolean;
+  /** Textos del eje Y (escritorio, aclaración y móvil), de la viñeta y de accesibilidad. */
+  axisLabel: string; axisGloss: string; axisLabelCompact: string;
+  /** Viñeta: «{sentencePrefix} <b>{valueText}</b>; {frase}.» */
+  sentencePrefix: string;
+  ariaLabel: string;
+}
+
+/** Un dispositivo en una columna, ya con el valor que se pinta. */
+export interface RankInputItem { device_id: string; name: string; value: number; sessions?: number | null; }
+export interface RankInputColumn {
+  key: string; label: string; items: RankInputItem[];
+  /** Prefijo de la línea gris («CCC», «HRV»…). */
+  greyPrefix: string;
+  /** Viñeta sin datos. */
+  noDataText: string;
+}
+/** Escala y textos de una gráfica de columnas. */
+export interface RankScale {
+  /** Tope del eje (1 para la CCC, 100 para las puntuaciones). */
+  max: number;
+  /** Mínimo del eje para estos valores (0 salvo negativos). */
+  min: (values: number[]) => number;
+  /** Paso de las marcas del eje según el rango. */
+  step: (range: number) => number;
+  format: (v: number) => string;
+  tickFormat: (v: number) => string;
+  /** Burbuja: «Nombre · Columna · {tooltipValue(v)}». */
+  tooltipValue: (v: number) => string;
+  /** Texto de la frase cuando no hay otros con los que comparar. */
+  noOthersText: string;
+  axisLabel: string; axisGloss: string; axisLabelCompact: string;
+  sentencePrefix: string; ariaLabel: string;
 }
 
 /** Percentil con interpolación lineal (como numpy/matplotlib por defecto). */
@@ -126,40 +165,38 @@ export function topPct(c: RankCounts): number | null {
  * Para cambiar la redacción basta con tocar esta función: recibe los recuentos.
  * «Está en el X % más preciso de los que hemos medido», también en el primer y el último puesto.
  */
-export function rankPhrase(c: RankCounts): RankPhrase {
+export function rankPhrase(c: RankCounts, noOthersText = 'todavía no hemos medido otros dispositivos en este deporte'): RankPhrase {
   const top = topPct(c);
-  if (top === null) return { text: 'todavía no hemos medido otros dispositivos en este deporte', line1: 'Aún sin otros', line2: 'con los que comparar', short: ['Aún sin otros', 'con los que', 'comparar'] };
+  if (top === null) return { text: noOthersText, line1: 'Aún sin otros', line2: 'con los que comparar', short: ['Aún sin otros', 'con los que', 'comparar'] };
   const pct = formatPct(top);
   return { text: `está en el ${pct} más preciso de los que hemos medido`, line1: `Está en el ${pct} más preciso`, line2: 'de los que hemos medido', short: ['Está en el', pct, 'más preciso', 'de los que', 'hemos medido'] };
 }
 
-export function buildRankChart(
-  summary: SportCorrelationSummary | null, deviceId: string, deviceName = '',
-  geom: RankGeometry = RANK_CHART, sports: SportKey[] = RANK_SPORT_ORDER,
-): RankChart | null {
-  if (!summary?.sports) return null;
+/** Núcleo común: columnas con caja de los demás, punto rojo del dispositivo abierto y su frase de posición. */
+export function buildColumnRankChart(
+  input: RankInputColumn[], deviceId: string, deviceName: string, geom: RankGeometry, scale: RankScale, reference: string,
+): RankChart {
   const { left, right, top, bottom } = geom;
-  const all = sports.flatMap(s => (summary.sports[s] ?? []).map(d => d.ccc));
-  const yMin = axisMin(all);
-  const y = (r: number) => bottom - (Math.min(Math.max(r, yMin), 1) - yMin) / (1 - yMin) * (bottom - top);
-  const step = (1 - yMin) / 0.1 > 10 ? 0.2 : 0.1;
+  const { max } = scale;
+  const yMin = scale.min(input.flatMap(c => c.items.map(d => d.value)));
+  const y = (v: number) => bottom - (Math.min(Math.max(v, yMin), max) - yMin) / (max - yMin) * (bottom - top);
+  const step = scale.step(max - yMin);
   const yTicks: RankChart['yTicks'] = [];
-  for (let v = yMin; v <= 1 + 1e-9; v += step) {
-    const value = Math.round(v * 100) / 100;
-    yTicks.push({ value, y: y(value), label: formatTick(value) });
+  for (let v = yMin; v <= max + step * 1e-6; v += step) {
+    const value = Math.round(v / step) * step;
+    yTicks.push({ value, y: y(value), label: scale.tickFormat(value) });
   }
-  const width = (right - left) / sports.length;
+  const width = (right - left) / Math.max(input.length, 1);
   let name = deviceName;
-  const columns = sports.map((sport, i): RankColumn => {
+  const columns = input.map((col, i): RankColumn => {
     const x0 = left + i * width, x1 = x0 + width, cx = x0 + width / 2;
-    const items: SportCorrelationItem[] = summary.sports[sport] ?? [];
-    const own = items.find(d => d.device_id === deviceId) ?? null;
+    const own = col.items.find(d => d.device_id === deviceId) ?? null;
     if (own && !name) name = own.name;
-    const label = summary.sport_labels?.[sport] ?? RANK_SPORT_LABELS[sport];
-    const others = items.filter(d => d.device_id !== deviceId).map((d): RankPoint => ({
-      deviceId: d.device_id, name: d.name, value: d.ccc, sessions: d.sessions,
-      cx: cx + jitter(d.device_id) * width * 0.2, cy: y(d.ccc),
-      title: `${d.name} · ${label} · CCC ${formatCcc(d.ccc)}`,
+    const label = col.label;
+    const others = col.items.filter(d => d.device_id !== deviceId).map((d): RankPoint => ({
+      deviceId: d.device_id, name: d.name, value: d.value, sessions: d.sessions ?? 0,
+      cx: cx + jitter(d.device_id) * width * 0.2, cy: y(d.value),
+      title: `${d.name} · ${label} · ${scale.tooltipValue(d.value)}`,
     }));
     const stats = others.length >= MIN_BOX ? boxStats(others.map(o => o.value)) : null;
     const half = width * 0.16;
@@ -169,29 +206,69 @@ export function buildRankChart(
     } : null;
     let featured: RankFeatured | null = null;
     if (own) {
-      const fy = y(own.ccc);
-      const worse = others.filter(o => o.value < own.ccc).length;
-      const better = others.filter(o => o.value > own.ccc).length;
+      const fy = y(own.value);
+      const worse = others.filter(o => o.value < own.value).length;
+      const better = others.filter(o => o.value > own.value).length;
       const nOthers = others.length;
       const ties = nOthers - worse - better;
+      const valueText = scale.format(own.value);
       featured = {
-        value: own.ccc, sessions: own.sessions, y: fy, better, ties, worse, nOthers,
+        value: own.value, sessions: own.sessions ?? 0, y: fy, valueText, greyText: `${col.greyPrefix} ${valueText}`,
+        better, ties, worse, nOthers,
         topPct: topPct({ better, ties, worse, nOthers }),
-        phrase: rankPhrase({ better, ties, worse, nOthers }),
+        phrase: rankPhrase({ better, ties, worse, nOthers }, scale.noOthersText),
         valueX: x1 - 8, valueY: fy - 14 > top ? fy - 5 : fy + 13,
       };
     }
-    return { sport, label, x0, x1, cx, others, box, featured };
+    return { sport: col.key, label, noDataText: col.noDataText, x0, x1, cx, others, box, featured };
   });
   return {
-    geom, reference: summary.reference || 'Polar H10', deviceName: name, yMin, yTicks, columns,
+    geom, reference, deviceName: name, yMin, yTicks, columns,
     hasFeatured: columns.some(c => c.featured),
+    axisLabel: scale.axisLabel, axisGloss: scale.axisGloss, axisLabelCompact: scale.axisLabelCompact,
+    sentencePrefix: scale.sentencePrefix, ariaLabel: scale.ariaLabel,
   };
+}
+
+export function buildRankChart(
+  summary: SportCorrelationSummary | null, deviceId: string, deviceName = '',
+  geom: RankGeometry = RANK_CHART, sports: SportKey[] = RANK_SPORT_ORDER,
+): RankChart | null {
+  if (!summary?.sports) return null;
+  const reference = summary.reference || 'Polar H10';
+  const input = sports.map((sport): RankInputColumn => {
+    const label = summary.sport_labels?.[sport] ?? RANK_SPORT_LABELS[sport];
+    const items: SportCorrelationItem[] = summary.sports[sport] ?? [];
+    return {
+      key: sport, label, greyPrefix: 'CCC', noDataText: `todavía no lo hemos medido en ${label.toLowerCase()}.`,
+      items: items.map(d => ({ device_id: d.device_id, name: d.name, value: d.ccc, sessions: d.sessions })),
+    };
+  });
+  const scale: RankScale = {
+    max: 1, min: axisMin, step: range => (range / 0.1 > 10 ? 0.2 : 0.1),
+    format: formatCcc, tickFormat: formatTick, tooltipValue: v => `CCC ${formatCcc(v)}`,
+    noOthersText: 'todavía no hemos medido otros dispositivos en este deporte',
+    axisLabel: `CCC de Lin con la ${reference} (media por sesión)`,
+    axisGloss: '1 = igual que la banda · 0 = no se parece',
+    axisLabelCompact: 'CCC de Lin (media por sesión)',
+    sentencePrefix: `su concordancia con la ${reference} (CCC de Lin, media por sesión) es`,
+    ariaLabel: '',
+  };
+  const chart = buildColumnRankChart(input, deviceId, deviceName, geom, scale, reference);
+  chart.ariaLabel = `CCC de Lin de ${chart.deviceName} con la ${reference} por deporte frente al resto de dispositivos que hemos medido`;
+  return chart;
 }
 
 /** Viñeta: «su concordancia con la Polar H10 (CCC de Lin, media por sesión) es 0,934; está en el 80 % más preciso de los que hemos medido.» */
 export function rankSentence(col: RankColumn, reference = 'Polar H10'): string {
   const f = col.featured;
-  if (!f) return `todavía no lo hemos medido en ${col.label.toLowerCase()}.`;
+  if (!f) return col.noDataText;
   return `su concordancia con la ${reference} (CCC de Lin, media por sesión) es ${formatCcc(f.value)}; ${f.phrase.text}.`;
+}
+
+/** Viñeta genérica (texto plano): «{sentencePrefix} {valor}; {frase}.» o el texto sin datos de la columna. */
+export function columnSentence(chart: RankChart, col: RankColumn): string {
+  const f = col.featured;
+  if (!f) return col.noDataText;
+  return `${chart.sentencePrefix} ${f.valueText}; ${f.phrase.text}.`;
 }
